@@ -45,3 +45,6 @@ CREATE TRIGGER IF NOT EXISTS immutable_audit_update BEFORE UPDATE ON audits BEGI
 CREATE TRIGGER IF NOT EXISTS immutable_audit_delete BEFORE DELETE ON audits BEGIN SELECT RAISE(ABORT,'Audit entries are immutable'); END;
 CREATE TRIGGER IF NOT EXISTS finalized_invoice_identity BEFORE UPDATE ON invoices WHEN json_extract(NEW.data,'$.amount') != json_extract(OLD.data,'$.amount') OR json_extract(NEW.data,'$.items') != json_extract(OLD.data,'$.items') OR json_extract(NEW.data,'$.businessName') != json_extract(OLD.data,'$.businessName') OR json_extract(NEW.data,'$.date') != json_extract(OLD.data,'$.date') BEGIN SELECT RAISE(ABORT,'Finalized invoice charges and identity are immutable'); END;
 INSERT OR IGNORE INTO migrations VALUES(1,datetime('now'));
+
+CREATE TABLE IF NOT EXISTS imports(id TEXT PRIMARY KEY, data TEXT NOT NULL CHECK(json_valid(data)));
+CREATE TABLE IF NOT EXISTS customer_stage(id TEXT PRIMARY KEY, data TEXT NOT NULL CHECK(json_valid(data)));

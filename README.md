@@ -1,6 +1,6 @@
-# Sri Balaji Organic Farms — Business Operations CRM
+# Sai Balaji Organic Farms — Business Operations CRM
 
-A persistent, connected local prototype for Anandaraj's Chennai egg distribution business. React + TypeScript + Vite, Express and Node's built-in SQLite. Requires **Node.js 24+**.
+Local client workspace for the Chennai distribution business. React + TypeScript + Vite, Express and Node's built-in SQLite. Requires **Node.js 24+**.
 
 ```powershell
 npm install
@@ -11,7 +11,6 @@ Open http://localhost:3000/dashboard. Phone preview: http://localhost:3000/mobil
 
 ```powershell
 npm run db:migrate
-npm run db:seed
 npm run typecheck
 npm run lint
 npm test
@@ -24,15 +23,9 @@ Read the [delivery status](docs/DELIVERY.md), [architecture](docs/ARCHITECTURE.m
 
 ## Database and recovery
 
-First startup creates `data/crm.sqlite`, backs up/imports the previous `data/state.json` if present, then adds internally reconciled demo history. Legacy records remain. Fresh seeds include 30 customers, 120 historical orders, 6 suppliers, 5 drivers, 4 products, 3 warehouses, receipts, invoices, allocations, trips, tasks, expenses and simulated messages. New seed contacts use fictional numbers.
+The server defaults to `data/client.sqlite`. An empty workspace starts without operational fixtures. The local role switch is separate from data initialization. Use only on a trusted loopback interface. Set `DEMO_MODE=false` and a private `ADMIN_PASSWORD` for password login.
 
-```powershell
-npm run db:backup
-# Stop the app first. Reset archives the current database:
-npm run db:reset -- --confirm-reset
-```
-
-Restore: stop the app; retain the current database and any WAL/SHM files together; restore a verified standalone backup as `data/crm.sqlite`; restart. Never restore over an actively used database. Backup uses SQLite VACUUM INTO.
+See the [client migration and recovery guide](docs/CLIENT-MIGRATION.md) before importing. With the original workbooks available, run `npm run db:client` once. The import targets the local client file explicitly. Never put customer exports or databases in public or source control. Use `npm run db:backup` for a standalone SQLite backup. Seed and reset are for separate disposable databases only.
 
 ## Environment and compiled serving
 
@@ -42,7 +35,7 @@ See `.env.example`. Environment variables are not automatically loaded from `.en
 |---|---|---|
 | PORT | 3000 | HTTP port |
 | HOST | 127.0.0.1 | Local bind; Docker sets 0.0.0.0 |
-| DATABASE_PATH | data/crm.sqlite | Database file |
+| DATABASE_PATH | data/client.sqlite | Database file |
 | DEMO_MODE | true | Explicit role switching and local automatic session |
 | ADMIN_PASSWORD | none | Private 12+ character value required when demo mode is false |
 | COOKIE_SECURE | false | Use true behind verified HTTPS |

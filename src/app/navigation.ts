@@ -1,0 +1,154 @@
+import {
+  BarChart3, Boxes, Building2, Contact, LayoutDashboard, MessageCircle,
+  Package, Settings, ShoppingBag, ShoppingCart, Ticket, Users, Wallet,
+  type LucideIcon,
+} from 'lucide-react';
+
+// The server authorizes the original workspace keys. A URL never grants a role
+// or registers a new API module. Unbuilt destinations render a static notice.
+export type WorkspaceKey = 'dashboard' | 'orders' | 'deliveries' | 'inventory' |
+  'purchases' | 'suppliers' | 'customers' | 'follow-ups' | 'payments' | 'expenses' |
+  'whatsapp' | 'campaigns' | 'automations' | 'reports' | 'settings' | 'staff';
+
+export type Destination = {
+  path: string;
+  title: string;
+  page: WorkspaceKey;
+  pending?: boolean;
+  tab?: string;
+  create?: string;
+};
+type Group = { title: string; icon: LucideIcon; items: Destination[]; direct?: boolean };
+const planned = (path: string, title: string, page: WorkspaceKey): Destination =>
+  ({path, title, page, pending: true});
+
+export const navigation: Group[] = [
+  {title:'Dashboard', icon:LayoutDashboard, direct:true, items:[
+    {path:'dashboard', title:'Business Overview', page:'dashboard'},
+  ]},
+  {title:'POS', icon:ShoppingCart, items:[
+    {path:'pos/orders', title:'Orders', page:'orders', create:'order'},
+    {path:'pos/billing', title:'Billing', page:'orders'},
+    {path:'pos/products', title:'Products', page:'orders', create:'order'},
+  ]},
+  {title:'Inventory', icon:Package, items:[
+    {path:'inventory/overview', title:'Stock Overview', page:'inventory', create:'stock'},
+    {path:'inventory/movements', title:'Stock Movements', page:'inventory', create:'stock'},
+    {path:'inventory/transfers', title:'Stock Transfers', page:'inventory', create:'transfer'},
+    {path:'inventory/damage', title:'Wastage & Damage', page:'inventory', create:'stock'},
+    {path:'inventory/adjustments', title:'Stock Adjustments', page:'inventory', create:'stock'},
+  ]},
+  {title:'Purchases', icon:ShoppingBag, items:[
+    {path:'purchases/orders', title:'Purchase Orders', page:'purchases', create:'purchase'},
+    {path:'purchases/receipts', title:'Purchase Receipts', page:'purchases', create:'receive'},
+    {path:'purchases/suppliers', title:'Suppliers', page:'suppliers', create:'supplier'},
+    planned('purchases/returns','Purchase Returns','purchases'),
+  ]},
+  {title:'Customers', icon:Contact, items:[
+    {path:'customers/all', title:'All Customers', page:'customers', create:'customer'},
+    {path:'customers/follow-ups', title:'Customer Follow-ups', page:'follow-ups', create:'task'},
+    {path:'customers/history', title:'Customer History', page:'customers'},
+  ]},
+  // No subscription or franchise permissions exist yet. Limit these empty
+  // workspaces to the existing owner-only configuration permission.
+  {title:'Subscriptions', icon:Ticket, items:[
+    planned('subscriptions/plans','Membership Plans','settings'),
+    planned('subscriptions/active','Active Memberships','settings'),
+    planned('subscriptions/vouchers','Gift Vouchers','settings'),
+    planned('subscriptions/offers','Discounts & Offers','settings'),
+    planned('subscriptions/referrals','Referral Management','settings'),
+    planned('subscriptions/renewals','Renewals','settings'),
+  ]},
+  {title:'Franchises', icon:Building2, items:[
+    planned('franchises/overview','Franchise Overview','settings'),
+    planned('franchises/all','All Franchises','settings'),
+    planned('franchises/performance','Franchise Performance','settings'),
+    planned('franchises/team','Franchise Team Members','settings'),
+    planned('franchises/settings','Franchise Settings','settings'),
+  ]},
+  {title:'Finance', icon:Wallet, items:[
+    {path:'finance/overview', title:'Financial Overview', page:'payments', create:'payment'},
+    {path:'finance/income', title:'Income', page:'payments', tab:'Customer receipts', create:'payment'},
+    {path:'finance/expenses', title:'Expenses', page:'expenses', create:'expense'},
+    planned('finance/petty-cash','Petty Cash','payments'),
+    {path:'finance/receivables', title:'Receivables', page:'payments', tab:'Invoices', create:'payment'},
+    {path:'finance/payables', title:'Payables', page:'payments', tab:'Supplier bills'},
+    {path:'finance/credits', title:'Credits', page:'payments', tab:'Returns & credits'},
+    {path:'finance/settlements', title:'Settlements', page:'payments', tab:'Driver cash'},
+  ]},
+  {title:'WhatsApp', icon:MessageCircle, items:[
+    {path:'whatsapp/inbox', title:'WhatsApp Inbox', page:'whatsapp', create:'message'},
+    {path:'whatsapp/campaigns', title:'Campaigns', page:'campaigns', create:'campaign'},
+    {path:'whatsapp/automations', title:'Automations', page:'automations'},
+    planned('whatsapp/templates','Message Templates','whatsapp'),
+  ]},
+  {title:'Reports & Analytics', icon:BarChart3, items:[
+    {path:'reports/sales', title:'Sales Reports', page:'reports', tab:'Areas'},
+    planned('reports/orders','Order Reports','reports'),
+    {path:'reports/products', title:'Product Reports', page:'reports', tab:'Products'},
+    planned('reports/inventory','Inventory Reports','reports'),
+    planned('reports/purchases','Purchase Reports','reports'),
+    planned('reports/wastage','Wastage Reports','reports'),
+    {path:'reports/customers', title:'Customer Reports', page:'reports', tab:'Customers'},
+    planned('reports/suppliers','Supplier Reports','reports'),
+    planned('reports/subscriptions','Subscription Reports','reports'),
+    planned('reports/franchises','Franchise Reports','reports'),
+    {path:'reports/financial', title:'Financial Reports', page:'reports', tab:'Aging'},
+    planned('reports/staff','Staff Performance Reports','reports'),
+  ]},
+  {title:'Masters', icon:Boxes, items:[
+    {path:'masters/products', title:'Product Masters', page:'settings', create:'product'},
+    planned('masters/categories','Categories & Subcategories','settings'),
+    planned('masters/units','Units & Quantities','settings'),
+    planned('masters/pricing','Pricing & Discounts','settings'),
+    planned('masters/gst','GST & Billing','settings'),
+    planned('masters/customers','Customer Categories','settings'),
+    planned('masters/suppliers','Supplier Categories','settings'),
+    planned('masters/payments','Payment Methods','settings'),
+    planned('masters/statuses','Order & Delivery Statuses','settings'),
+    planned('masters/barcodes','Barcode & Labels','settings'),
+    planned('masters/fields','Custom Fields','settings'),
+    planned('masters/rules','Business Rules','settings'),
+  ]},
+  {title:'Team Members', icon:Users, items:[
+    {path:'team/members', title:'All Team Members', page:'staff', create:'staff'},
+    planned('team/departments','Departments & Designations','staff'),
+    {path:'team/roles', title:'Roles & Permissions', page:'staff'},
+  ]},
+  {title:'Settings', icon:Settings, items:[
+    {path:'settings/company', title:'Company Profile', page:'settings', create:'settings'},
+    {path:'settings/branches', title:'Branch Management', page:'settings', create:'warehouse'},
+    {path:'settings/business', title:'Business Configuration', page:'settings', create:'settings'},
+    {path:'settings/whatsapp', title:'WhatsApp Integration', page:'settings'},
+    planned('settings/printing','Billing & Printing','settings'),
+    planned('settings/notifications','Notifications','settings'),
+    {path:'settings/audit', title:'Security & Audit Logs', page:'staff'},
+    {path:'settings/backup', title:'Backup & Restore', page:'settings'},
+  ]},
+];
+
+export const deliveries: Destination = {
+  path:'pos/orders/deliveries', title:'Deliveries', page:'deliveries', create:'trip',
+};
+export const destinations = navigation.flatMap(group => group.items);
+const byPath = new Map([...destinations, deliveries].map(item => [item.path, item]));
+const aliases: Record<WorkspaceKey, string> = {
+  dashboard:'dashboard', orders:'pos/orders', deliveries:deliveries.path,
+  inventory:'inventory/overview', purchases:'purchases/orders', suppliers:'purchases/suppliers',
+  customers:'customers/all', 'follow-ups':'customers/follow-ups', payments:'finance/receivables',
+  expenses:'finance/expenses', whatsapp:'whatsapp/inbox', campaigns:'whatsapp/campaigns',
+  automations:'whatsapp/automations', reports:'reports/sales', staff:'team/members', settings:'settings/company',
+};
+for (const [key, path] of Object.entries(aliases)) byPath.set(key, byPath.get(path)!);
+
+export function resolveRoute(pathname: string) {
+  const path = pathname.replace(/^\/+|\/+$/g,'');
+  const item = byPath.get(path) ?? byPath.get('dashboard')!;
+  const active = item === deliveries ? byPath.get('orders')! : item;
+  const group = navigation.find(group => group.items.includes(active))!;
+  return {item, active, group, page:item.page};
+}
+
+export function tabPath(page: WorkspaceKey, tab: string) {
+  return destinations.find(item => item.page === page && item.tab === tab)!.path;
+}

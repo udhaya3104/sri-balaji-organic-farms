@@ -1,7 +1,8 @@
 import {Store} from '../backend/db.ts';
 import {seed} from '../backend/seed.ts';
 import {existsSync,copyFileSync,mkdirSync,renameSync} from 'node:fs';
-const cmd=process.argv[2]||'migrate',dbPath=process.env.DATABASE_PATH||'data/crm.sqlite';
+const cmd=process.argv[2]||'migrate',dbPath=process.env.DATABASE_PATH||'data/client.sqlite';
+if(['seed','reset'].includes(cmd)&&dbPath.replaceAll('\\','/').endsWith('client.sqlite'))throw Error('Use a separate demo database.');
 mkdirSync('data/backups',{recursive:true});
 if(cmd==='reset'){
  if(!process.argv.includes('--confirm-reset'))throw Error('Stop the app, then run npm run db:reset -- --confirm-reset. This archives existing prototype data.');

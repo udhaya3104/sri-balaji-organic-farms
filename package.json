@@ -9,6 +9,7 @@
     "start": "node server.js",
     "test": "node --test tests/*.test.ts",
     "typecheck": "tsc --noEmit",
+    "db:client": "node scripts/client.ts",
     "db:migrate": "node scripts/database.ts migrate",
     "db:seed": "node scripts/database.ts seed",
     "db:reset": "node scripts/database.ts reset",
@@ -18,9 +19,11 @@
   },
   "dependencies": {
     "express": "^5.1.0",
+    "jsbarcode": "^3.12.3",
     "lucide-react": "^0.468.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
+    "read-excel-file": "^6.0.3",
     "vite": "^7.1.0"
   },
   "devDependencies": {
