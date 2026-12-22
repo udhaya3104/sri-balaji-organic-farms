@@ -4,7 +4,7 @@ The existing React/Vite/Express stack is retained. The new entry is `src/app.tsx
 
 ## Backend authority
 
-`backend/service.ts` owns commands and invariants. All UI writes use POST `/api/commands` with a CSRF token and idempotency key. The wholesale-state write endpoint is removed. Critical commands use SQLite BEGIN IMMEDIATE: orders, reservations, invoices, payments, fulfillment, outbox and audits commit together or roll back. Two actual independent processes racing for stock are tested against one database.
+`backend/service.ts` owns commands and invariants. All UI writes use POST `/api/commands` with a CSRF token and idempotency key. The wholesale-state write endpoint is removed. Critical commands run in one transaction (SQLite `BEGIN IMMEDIATE` locally, PostgreSQL `BEGIN` in production; see `docs/DEPLOYMENT.md`): orders, reservations, invoices, payments, fulfillment, outbox and audits commit together or roll back. Two actual independent processes racing for stock are tested against one database.
 
 `backend/db.ts` handles parameterized statements, WAL, timeouts and migrations. Entities have separate tables with real foreign keys; extensible attributes use JSON columns. This is a pragmatic prototype schema, not the fully expanded PostgreSQL/Prisma schema in the master specification. Unique phones/numbers/event keys and immutable stock/audit triggers are enforced. Finalized invoice charges, items, date and business name cannot be overwritten.
 
