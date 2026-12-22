@@ -6,13 +6,14 @@ import {randomBytes,timingSafeEqual,scryptSync} from 'node:crypto';
 import path from 'node:path';
 import {readFileSync} from 'node:fs';
 import {bucketFromEnv,type Bucket} from './object-store.ts';
-import {runBackup,backupHistory,type BackupResult} from './backup.ts';
+import {runBackup,backupHistory,restore,unpack,type BackupResult} from './backup.ts';
+import {createHash} from 'node:crypto';
 import {Store,DomainError,requireThat,today,type Row} from './db.ts';
 import {Business,can,modules,validDate} from './service.ts';
 import {initialize,importRecords,readProducts} from './import-client.ts';
-type Options={demo?:boolean;password?:string;origins?:string[];ipHeader?:string;apiOnly?:boolean;files?:Bucket|null;backup?:()=>Promise<BackupResult>};
+type Options={demo?:boolean;password?:string;origins?:string[];ipHeader?:string;apiOnly?:boolean;files?:Bucket|null;backup?:()=>Promise<BackupResult>;restoreToken?:string};
 const printScript=readFileSync(new URL('../public/print.js',import.meta.url),'utf8');
-export function createApp(store:Store,{demo=true,password='',origins=[],ipHeader='',apiOnly=false,files=null,backup}:Options={}){
+export function createApp(store:Store,{demo=true,password='',origins=[],ipHeader='',apiOnly=false,files=null,backup,restoreToken=''}:Options={}){
  const app=express(),b=new Business(store),limits=new Map<string,{count:number;until:number}>();app.disable('x-powered-by');
  // Behind Cloudflare every request arrives from the proxy, so the visitor's address comes from its header.
  const clientIp=(req:any)=>String(ipHeader&&req.headers[ipHeader]||req.ip||'local').split(',')[0].trim();
@@ -32,6 +33,17 @@ export function createApp(store:Store,{demo=true,password='',origins=[],ipHeader
  app.get('/print.js',(req,res)=>res.type('text/javascript').set('Cache-Control','public, max-age=3600').send(printScript));
  app.use((req,res,next)=>{const key=clientIp(req);const now=Date.now();let bucket=limits.get(key);if(!bucket||bucket.until<now){bucket={count:0,until:now+60000};limits.set(key,bucket)}if(++bucket.count>400)return res.status(429).json({error:'Too many requests. Please wait a minute.'});if(limits.size>1000)for(const [k,v] of limits)if(v.until<now)limits.delete(k);next()});
  app.use(express.json({limit:'512kb'}));
+ // First data load and disaster recovery: only with RESTORE_TOKEN set, and only into a database
+ // that holds nothing but first-start defaults. The backup travels over HTTPS, never an open database port.
+ app.post('/api/system/restore',express.raw({type:'application/gzip',limit:'50mb'}),(req,res,next)=>{try{
+  const hash=(v:string)=>createHash('sha256').update(v).digest();
+  const given=String(req.headers.authorization||'').replace(/^Bearer /,'');
+  requireThat(restoreToken.length>=32&&timingSafeEqual(hash(given),hash(restoreToken)),'Restore is not allowed',403);
+  requireThat(Buffer.isBuffer(req.body)&&req.body.length,'Send a backup file');
+  let dump;try{dump=unpack(req.body)}catch{throw new DomainError('Not a Sai Balaji backup file')}
+  let result;try{result=restore(store,dump,{replaceDefaults:true})}catch(e){throw new DomainError((e as Error).message,409)}
+  console.log(JSON.stringify({event:'restore',...result}));res.json(result);
+ }catch(e){next(e)}});
  function session(req:any){const token=(req.headers.cookie||'').split(';').map((x:string)=>x.trim()).find((x:string)=>x.startsWith('crm_session='))?.slice(12);if(!token)return null;return store.db.prepare('SELECT * FROM sessions WHERE id=? AND expires>?').get(token,Date.now()) as any;}
  function createSession(res:any,userId:string){const id=randomBytes(32).toString('hex'),csrf=randomBytes(24).toString('hex');store.db.prepare('INSERT INTO sessions(id,user_id,csrf,expires) VALUES(?,?,?,?)').run(id,userId,csrf,Date.now()+8*3600000);res.cookie('crm_session',id,{httpOnly:true,sameSite:'strict',secure:process.env.COOKIE_SECURE==='true',maxAge:8*3600000,path:'/'});return {id,user_id:userId,csrf}}
  function safeOrigin(req:any){const origin=req.headers.origin;if(origin)requireThat(allowed(origin)||new URL(origin).host===req.headers.host,'Cross-origin request blocked',403)}
@@ -81,7 +93,7 @@ if(process.env.NODE_ENV!=='test'){
   try{const r=await runBackup(store,{bucket:bucketFromEnv('R2_BACKUP_BUCKET'),url:process.env.DATABASE_URL});console.log(JSON.stringify({event:'backup',...r}));return r}
   finally{backingUp=false}
  }
- const app=createApp(store,{demo,password:process.env.ADMIN_PASSWORD||'',origins,ipHeader:(process.env.CLIENT_IP_HEADER||'').toLowerCase(),apiOnly,files:bucketFromEnv('R2_BUCKET'),backup});
+ const app=createApp(store,{demo,password:process.env.ADMIN_PASSWORD||'',origins,ipHeader:(process.env.CLIENT_IP_HEADER||'').toLowerCase(),apiOnly,files:bucketFromEnv('R2_BUCKET'),backup,restoreToken:process.env.RESTORE_TOKEN||''});
  if(apiOnly)app.use((req,res)=>res.status(404).json({error:'Not found'}));
  else if(process.env.NODE_ENV==='production'){app.use((req,res,next)=>{res.set('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data:; frame-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'");next()});app.use(express.static('dist'));app.use((req,res)=>res.sendFile(path.resolve('dist/index.html')))}else app.use((await createServer({server:{middlewareMode:true,fs:{deny:['.env','.env.*','**/*.{crt,pem,sqlite,sqlite-*,db}','**/.git/**','**/data/**']}},appType:'spa'})).middlewares);
  const port=Number(process.env.PORT||3000);const server=app.listen(port,process.env.HOST||'127.0.0.1',()=>console.log(JSON.stringify({event:'server_ready',url:`http://localhost:${port}`,demo})));

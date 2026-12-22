@@ -32,11 +32,23 @@ export function unpack(bytes:Uint8Array):Dump{
   return d;
 }
 
-/** Loads a dump into an empty store, keeping row order, then checks every table against the dump. */
-export function restore(target:Store,d:Dump){
-  const filled=backupTables.filter(t=>t!=='migrations'&&(target.db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get() as any).n>0);
-  if(filled.length)throw new Error('Restore needs an empty database; found data in '+filled.join(', '));
+const count=(s:Store,t:string)=>Number((s.db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get() as any).n);
+/** True when the store holds only what the first start creates: the business settings, the owner and the drafts location. */
+export function onlyDefaults(s:Store){
+  const ids=(t:string)=>(s.db.prepare(`SELECT id FROM ${t}`).all() as any[]).map(r=>r.id).join(',');
+  return backupTables.every(t=>['settings','users','warehouses','migrations'].includes(t)||count(s,t)===0)
+    &&['','business'].includes(ids('settings'))&&['','owner'].includes(ids('users'))&&['','pending'].includes(ids('warehouses'));
+}
+/** Loads a dump into an empty store, keeping row order, then checks every table against the dump.
+ * replaceDefaults also accepts a store that holds only first-start defaults, and removes them first. */
+export function restore(target:Store,d:Dump,{replaceDefaults=false}={}){
+  if(replaceDefaults){if(!onlyDefaults(target))throw new Error('This database already holds business data')}
+  else{
+    const filled=backupTables.filter(t=>t!=='migrations'&&count(target,t)>0);
+    if(filled.length)throw new Error('Restore needs an empty database; found data in '+filled.join(', '));
+  }
   target.tx(()=>{
+    if(replaceDefaults)for(const t of ['sessions','settings','users','warehouses'])target.db.exec(`DELETE FROM ${t}`);
     target.db.exec('DELETE FROM migrations');
     for(const t of backupTables){
       const rows=d.tables[t]||[];

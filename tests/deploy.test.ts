@@ -107,3 +107,27 @@ test('Evidence files go to the R2 bucket when configured and download from it',a
     assert.equal(down.status,200);assert.deepEqual(Buffer.from(await down.arrayBuffer()),png);
   }finally{server.close();s3.close();store.close()}
 });
+
+test('Restore endpoint needs the token and loads a backup only into a fresh database',async()=>{
+  const source=new Store(':memory:');seed(source);
+  const file=pack(dump(source));source.close();
+  const {initialize}=await import('../backend/import-client.ts');
+  const fresh=new Store(':memory:');initialize(fresh);
+  const token='r'.repeat(40);
+  const server=createApp(fresh,{demo:false,password:'correct horse battery',restoreToken:token}).listen(0,'127.0.0.1');
+  await new Promise<void>(r=>server.once('listening',()=>r()));
+  const base=`http://127.0.0.1:${(server.address() as any).port}`;
+  const send=(auth:string,body:Uint8Array=file)=>fetch(base+'/api/system/restore',{method:'POST',headers:{Authorization:'Bearer '+auth,'Content-Type':'application/gzip'},body:body as BodyInit});
+  try{
+    assert.equal((await send('wrong')).status,403);
+    assert.equal((await send(token,new TextEncoder().encode('not a backup'))).status,400);
+    const ok=await send(token);assert.equal(ok.status,200);
+    const r=await ok.json() as any;assert.equal(r.ok,true);assert.deepEqual(r.mismatches,[]);
+    assert.ok(fresh.all('customers').length>=30);assert.equal(fresh.get('settings','business').name,'Sri Balaji Organic Farms');
+    assert.equal((await send(token)).status,409);
+  }finally{server.close();fresh.close()}
+  const locked=new Store(':memory:');initialize(locked);
+  const off=createApp(locked).listen(0,'127.0.0.1');await new Promise<void>(r=>off.once('listening',()=>r()));
+  const res=await fetch(`http://127.0.0.1:${(off.address() as any).port}/api/system/restore`,{method:'POST',headers:{Authorization:'Bearer ','Content-Type':'application/gzip'},body:file as BodyInit});
+  assert.equal(res.status,403);off.close();locked.close();
+});
