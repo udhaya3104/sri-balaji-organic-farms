@@ -45,6 +45,17 @@ export function invoiceLines(items:RecordData[]){
   });
 }
 
+// Cart rates are typed in rupees, either per egg or per pack. The order stores
+// the pack rate in paise, so a per-egg entry is multiplied by the pack size.
+export function rateFromInput(value:string,pack=1){
+  const text=value.trim();
+  if(!/^\d{0,7}(\.\d{0,2})?$/.test(text))return null;
+  return Math.round((Number(text)||0)*100*pack);
+}
+export function inputFromRate(paise:number,pack=1){
+  return paise>0?(Math.round(paise/pack)/100).toFixed(2).replace(/\.00$/,''):'';
+}
+
 export function customerCode(c:RecordData){
   const match=/^customer-(\d+)$/.exec(c.id);
   return c.code||(match?'CUS-'+String(Number(match[1])+1).padStart(3,'0'):c.area);

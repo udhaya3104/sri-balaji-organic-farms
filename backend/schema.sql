@@ -48,3 +48,10 @@ INSERT OR IGNORE INTO migrations VALUES(1,datetime('now'));
 
 CREATE TABLE IF NOT EXISTS imports(id TEXT PRIMARY KEY, data TEXT NOT NULL CHECK(json_valid(data)));
 CREATE TABLE IF NOT EXISTS customer_stage(id TEXT PRIMARY KEY, data TEXT NOT NULL CHECK(json_valid(data)));
+
+CREATE TABLE IF NOT EXISTS stock_docs(id TEXT PRIMARY KEY, data TEXT NOT NULL CHECK(json_valid(data)));
+CREATE UNIQUE INDEX IF NOT EXISTS stock_receipt_ref ON stock_docs(json_extract(data,'$.supplierId'),lower(trim(json_extract(data,'$.invoice')))) WHERE json_extract(data,'$.kind')='Receipt' AND json_extract(data,'$.status')='Posted';
+CREATE TABLE IF NOT EXISTS stock_files(id TEXT PRIMARY KEY, name TEXT NOT NULL, mime TEXT NOT NULL, owner TEXT NOT NULL, bytes BLOB NOT NULL);
+CREATE UNIQUE INDEX IF NOT EXISTS subscription_run ON orders(json_extract(data,'$.subscriptionRun')) WHERE json_extract(data,'$.subscriptionRun') IS NOT NULL;
+INSERT OR IGNORE INTO migrations VALUES(3,datetime('now'));
+CREATE TABLE IF NOT EXISTS backup_runs(id TEXT PRIMARY KEY, data TEXT NOT NULL CHECK(json_valid(data)));

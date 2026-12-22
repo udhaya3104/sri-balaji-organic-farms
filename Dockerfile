@@ -1,18 +1,21 @@
+# API: Node.js + Express on PostgreSQL (api-saibalaji.socialmm.in).
 FROM node:24-alpine AS build
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci
 COPY . .
-RUN npm run typecheck && npm run build
+RUN npm run typecheck && npm run lint
+
 FROM node:24-alpine
 WORKDIR /app
-ENV NODE_ENV=production PORT=3000 HOST=0.0.0.0 DEMO_MODE=false
+ENV NODE_ENV=production PORT=3000 HOST=0.0.0.0 DEMO_MODE=false API_ONLY=true COOKIE_SECURE=true
 COPY package*.json ./
-RUN npm ci --omit=dev && mkdir -p /app/data && chown node:node /app/data
-COPY --from=build /app/dist ./dist
-COPY --from=build /app/backend ./backend
+RUN npm ci --omit=dev && npm cache clean --force
 COPY --from=build /app/server.js ./server.js
+COPY --from=build /app/backend ./backend
+COPY --from=build /app/public/print.js ./public/print.js
+COPY --from=build /app/src/app/stock-model.ts /app/src/app/stock-sheet.ts ./src/app/
 USER node
-VOLUME ["/app/data"]
 EXPOSE 3000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD wget -qO- http://127.0.0.1:3000/health || exit 1
 CMD ["node", "server.js"]

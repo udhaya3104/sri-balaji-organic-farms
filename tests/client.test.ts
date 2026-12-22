@@ -56,9 +56,15 @@ test('Piece and pack reservations, dispatch and undelivered returns share a bran
  assert.equal(s.all('invoices')[0].items[1].productName,'WHITE EGG 6Pcs Box');
  s.close();
 });
-test('Catalogue guards hold incomplete products and protect identifiers and rates',()=>{
+test('Catalogue guards hold incomplete products, protect identifiers and flag manual rates',()=>{
  const {s,b,cmd,order}=fixture();
- assert.throws(()=>cmd('order',{...order,draft:true,items:[{...order.items[0],rate:1}]}));
+ assert.throws(()=>cmd('order',{...order,draft:true,items:[{...order.items[0],rate:0}]}));
+ assert.throws(()=>cmd('order',{...order,draft:true,items:[{...order.items[0],rate:5.5}]}));
+ const custom=cmd('order',{...order,draft:true,items:[{...order.items[0],rate:600},order.items[1]]});
+ assert.equal(custom.subtotal,600+2*7500);
+ const [manual,listed]=s.all('order_items').filter(i=>i.orderId===custom.id);
+ assert.deepEqual([manual.rate,manual.manualRate,manual.listRate],[600,true,530]);
+ assert.equal(listed.manualRate,false);
  assert.throws(()=>cmd('product',{name:'New',barcode:'0679723020925'}));
  assert.throws(()=>b.command({id:'sales',role:'Sales Staff'},'product',{name:'New'},randomUUID()));
  const prod=cmd('product',{name:'Spice',family:'Spice',sku:'S-1',category:'Spices',pricePaise:7500,baseUnit:'Pack',sellingUnit:'Pack',pack:1,conversion:1,status:'ACTIVE'});
@@ -81,5 +87,20 @@ test('New same-family boxes use the confirmed base stock and cannot bypass branc
  const loose=s.get('products','7ZANUY46');
  cmd('product',{...loose,branchId:other.id});
  assert.throws(()=>cmd('order',sale),/unavailable at this branch/);
+ s.close();
+});
+test('A pack awaiting setup bills into a draft at an entered rate and cannot be confirmed until configured',()=>{
+ const {s,cmd,order,branch}=fixture();
+ const duck={productId:'duck6',warehouseId:branch,qty:2,rate:9000};
+ assert.equal(s.get('products','duck6').active,false);
+ assert.throws(()=>cmd('order',{...order,items:[duck]}),/Product Masters/);
+ assert.throws(()=>cmd('order',{...order,draft:true,items:[{...duck,rate:undefined}]}),/Rate for/);
+ const draft=cmd('order',{...order,draft:true,items:[duck,order.items[1]]});
+ assert.equal(draft.status,'Draft');
+ assert.equal(draft.subtotal,2*9000+2*7500);
+ const item=s.all('order_items').find(i=>i.orderId===draft.id&&i.productId==='duck6')!;
+ assert.deepEqual([item.rate,item.manualRate,item.listRate],[9000,true,null]);
+ assert.throws(()=>cmd('confirmOrder',{id:draft.id}),/Finish setting up Duck Eggs 6 Pack/);
+ assert.equal(s.all('reservations').length,0);
  s.close();
 });

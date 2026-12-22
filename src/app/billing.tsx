@@ -1,164 +1,199 @@
 import React,{useEffect,useState} from 'react';
-import {CalendarDays,Check,CircleAlert,ClipboardList,Download,Ellipsis,Eye,FileText,MessageCircle,
-  Printer,ReceiptText,Store,Wallet} from 'lucide-react';
+import {ArrowDownUp,CalendarDays,Check,CircleAlert,ClipboardList,Download,Ellipsis,Eye,FilePen,MessageCircle,
+  Printer,ReceiptText,SlidersHorizontal,Store,Wallet,X} from 'lucide-react';
 import {PosSearch} from './pos-search';
-
-import {customerCode,invoiceLines,net,statusOf} from './pos-model';
+import {customerCode,invoiceLines} from './pos-model';
+import {bills,filterBills,matchesStatus,noFilters,periods,readFilters,sortBills,sorts,statuses,summary,
+  type Bill,type BillFilters} from './billing-model';
+import {useSavedView} from './views';
 import {dateLabel,rupees,type RecordData} from './types';
 import type {Props} from './pages';
+import {api} from './api';
 
-const printPath=(i:RecordData)=>'/api/invoices/'+i.id+'/print';
-const time=(i:RecordData)=>new Date(i.createdAt).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit'});
-const chip=(i:RecordData)=><span className={'bill-chip '+statusOf(i)}>{statusOf(i)}</span>;
+const printPath=(b:Bill)=>api('/api/invoices/'+b.id+'/print');
+const time=(b:Bill)=>b.createdAt?new Date(b.createdAt).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit'}):'';
+const label=(b:Bill)=>b.overdue?'Overdue':b.status;
+const chip=(b:Bill)=><span className={'bill-chip '+label(b)}>{label(b)}</span>;
+// Address-bar names are prefixed so they never clash with the app's own route parameters.
+const urlKey=(k:string)=>'bill_'+k;
 
-function exportInvoices(rows:RecordData[]){
+function exportBills(rows:Bill[]){
   const quote=(cell:unknown)=>{
     const s=String(cell??'');
     return '"'+(/^[\s]*[=+@-]/.test(s)?"'":'')+s.replaceAll('"','""')+'"';
   };
+  const money=(n:number|undefined)=>((n||0)/100).toFixed(2);
   const entries=[
-    ['Invoice','Customer','Order','Date','Due','Subtotal (INR)','Discount','Charges','Tax','Credits','Total (INR)','Paid','Balance','Payment','Status'],
-    ...rows.map(i=>[i.number,i.customerName,i.order?.number,i.date,i.due,
-      ...[i.subtotal,i.discount,i.charges,i.tax,i.credit,net(i),i.paid,i.balance].map(n=>((n||0)/100).toFixed(2)),i.method,statusOf(i)])
+    ['Bill','Type','Customer','Phone','Order','Date','Due','Subtotal (INR)','Discount','Charges','Tax','Credits','Total (INR)','Paid','Balance','Payment','Status','Products'],
+    ...rows.map(b=>{
+      const r:Record<string,any>=b.invoice||b.order||{};
+      return [b.number||'Draft',b.kind==='draft'?'Draft order':'Invoice',b.customerName,b.customer?.phone,b.orderNumber,b.date,b.due,
+        money(r.subtotal),money(r.discount),money(r.charges),money(r.tax),money(r.credit),money(b.amount),money(b.paid),money(b.balance),
+        b.method,label(b),b.products.join('; ')];
+    })
   ];
   const csv=entries.map(row=>row.map(quote).join(',')).join('\r\n');
   const link=document.createElement('a');
   link.href=URL.createObjectURL(new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'}));
-  link.download='invoices.csv';
+  link.download='bills.csv';
   link.click();
   setTimeout(()=>URL.revokeObjectURL(link.href),1000);
 }
 
 export function Billing({w,params,form,inspect}:Props){
   const target=params.get('invoice'),orderId=params.get('order');
-  const [search,setSearch]=useState(''),[status,setStatus]=useState('All Invoices');
-  const [period,setPeriod]=useState('All dates');
-  const [selection,select]=useState<string|null>(null);
-  const [opened,showInvoice]=useState(false);
-  const [page,setPage]=useState(0);
-  const byId=(rows:RecordData[])=>new Map(rows.map(r=>[r.id,r]));
-  const customers=byId(w.customers),orders=byId(w.orders),products=byId(w.products),payments=byId(w.payments);
-  const methods=new Map<string,Set<string>>();
-  for(const a of w.allocations){
-    const pay=payments.get(a.paymentId);
-    if(!pay||pay.reversed)continue;
-    if(!methods.has(a.invoiceId))methods.set(a.invoiceId,new Set());
-    methods.get(a.invoiceId)!.add(pay.method);
-  }
-  const invoices:RecordData[]=w.invoices.map((i:RecordData)=>({...i,customer:customers.get(i.customerId),order:orders.get(i.orderId),
-    method:[...(methods.get(i.id)||[])].join(', ')||(i.paid?'Restricted':'—')}))
-    .sort((a:RecordData,b:RecordData)=>b.date.localeCompare(a.date)||b.createdAt.localeCompare(a.createdAt));
-  const requested=invoices.find(i=>i.id===target||i.orderId===orderId);
-  const size=10;
-  function reset(){setPage(0);select(null);showInvoice(false)}
-  useEffect(()=>{
-    setSearch('');setPeriod('All dates');setStatus('All Invoices');
-    select(requested?.id??null);
-    setPage(requested?Math.floor(invoices.indexOf(requested)/size):0);
-    showInvoice(!!requested);
-  },[requested?.id,target,orderId]);
-  const today=invoices.filter(i=>i.date===w.today);
-  const stats=[
-    [ReceiptText,"Today's Billing",rupees(today.reduce((s,i)=>s+net(i),0))],
-    [FileText,'Invoices',today.length],
-    [Check,'Collected',rupees(today.reduce((s,i)=>s+i.paid,0))],
-    [CircleAlert,'Outstanding',rupees(today.reduce((s,i)=>s+i.balance,0))]
-  ] as const;
-  const filtered=invoices.filter(i=>{
-    const days=(Date.parse(w.today)-Date.parse(i.date))/86400000;
-    return (period==='All dates'||(days>=0&&days<(period==='Today'?1:period==='Last 7 days'?7:30)))
-      && [i.number,i.order?.number,i.customerName,i.customer?.phone,i.customer&&customerCode(i.customer)].join(' ').toLowerCase().includes(search.trim().toLowerCase());
+  const all=bills(w,w.today);
+  const [f,setFilters]=useState<BillFilters>(()=>{
+    const fromUrl=Object.fromEntries(Object.keys(noFilters).filter(k=>params.has(urlKey(k))).map(k=>[k,params.get(urlKey(k))]));
+    return readFilters(Object.keys(fromUrl).length?fromUrl:w.user?.views?.billing);
   });
-  const byStatus=(s:string)=>s==='All Invoices'?filtered:filtered.filter(i=>statusOf(i)===s);
-  const rows=byStatus(status);
-  const current=Math.min(page,Math.max(0,Math.ceil(rows.length/size)-1));
+  const extra=[f.customer,f.product,f.method,f.min||f.max].filter(Boolean).length;
+  const [more,showMore]=useState(extra>0);
+  const [selection,select]=useState<string|null>(null),[opened,showBill]=useState(false),[page,setPage]=useState(0);
+  useSavedView('billing',f);
+  useEffect(()=>{
+    const query=new URLSearchParams(window.location.search);
+    for(const k of Object.keys(noFilters))query.delete(urlKey(k));
+    for(const [k,v] of Object.entries(f))if(v!==noFilters[k as keyof BillFilters])query.set(urlKey(k),v);
+    window.history.replaceState(window.history.state,'',window.location.pathname+(query.size?'?'+query:''));
+  },[JSON.stringify(f)]);
+  const requested=all.find(b=>b.id===target||(!!orderId&&(b.kind==='draft'?b.id===orderId:b.invoice?.orderId===orderId)));
+  useEffect(()=>{if(requested){select(requested.id);showBill(true)}},[requested?.id,target,orderId]);
+  function update(patch:Partial<BillFilters>){setFilters(old=>({...old,...patch}));setPage(0);select(null);showBill(false)}
+
+  const filtered=filterBills(all,f,w.today);
+  const rows=sortBills(filtered.filter(b=>matchesStatus(b,f.status)),f.sort);
+  const s=summary(filtered);
+  const size=12,pages=Math.max(1,Math.ceil(rows.length/size)),current=Math.min(page,pages-1);
   const visible=rows.slice(current*size,(current+1)*size);
-  const selected=visible.find(i=>i.id===selection)||visible[0];
-  function view(i:RecordData){
-    select(i.id);
-    showInvoice(true);window.scrollTo(0,0);
-  }
-  function details(i:RecordData){
-    const lines=invoiceLines(i.items);
-    const nameOf=(id:string)=>i.items.find((x:RecordData)=>x.productId===id)?.productName||products.get(id)?.name;
-    const canShare=i.customer?.active!==false&&i.customer?.consent&&!i.customer?.paused;
-    const message=[i.businessName+' · '+i.number+' · '+dateLabel(i.date),i.customerName,
+  const period=periods.find(([v])=>v===f.period)?.[1]||'All dates';
+  const stats=[
+    [ReceiptText,'Billed',rupees(s.billed),s.invoices+(s.invoices===1?' invoice':' invoices')],
+    [Check,'Collected',rupees(s.collected),'Paid against these invoices'],
+    [CircleAlert,'Outstanding',rupees(s.outstanding),s.overdue?s.overdue+' overdue':'Nothing overdue'],
+    [FilePen,'Drafts',rupees(s.draftValue),s.drafts+(s.drafts===1?' bill awaits':' bills await')+' confirmation']
+  ] as const;
+  const customers=[...new Map(all.map(b=>[b.customerId,b.customerName])).entries()].sort((a,b)=>a[1].localeCompare(b[1]));
+  const products=[...new Set(all.flatMap(b=>b.products))].sort();
+  const methods=[...new Set(all.flatMap(b=>b.methods))].sort();
+  const amount=(v:string)=>v?rupees(Math.round(Number(v)*100)):'any';
+  const chips:[string,Partial<BillFilters>][]=[
+    ...(f.q?[['Search: '+f.q,{q:''}]]:[]),
+    ...(f.period==='custom'?[[(f.from?dateLabel(f.from):'Start')+' – '+(f.to?dateLabel(f.to):'today'),{period:'all',from:'',to:''}]]:f.period!=='all'?[[period,{period:'all'}]]:[]),
+    ...(f.customer?[['Customer: '+(customers.find(([id])=>id===f.customer)?.[1]||'Unknown'),{customer:''}]]:[]),
+    ...(f.product?[['Product: '+f.product,{product:''}]]:[]),
+    ...(f.method?[['Payment: '+f.method,{method:''}]]:[]),
+    ...(f.min||f.max?[['Amount: '+amount(f.min)+' – '+amount(f.max),{min:'',max:''}]]:[]),
+    ...(f.sort!=='newest'?[[sorts.find(([v])=>v===f.sort)?.[1]||'',{sort:'newest'}]]:[])
+  ] as [string,Partial<BillFilters>][];
+  const count=(status:string)=>filtered.filter(b=>matchesStatus(b,status)).length;
+  const tabs=statuses.filter(st=>st!=='Credited'||count(st)>0||f.status===st);
+
+  function view(b:Bill){select(b.id);showBill(true);window.scrollTo(0,0)}
+  function details(b:Bill){
+    const r:Record<string,any>=b.invoice||b.order||{};
+    const lines=invoiceLines(b.items);
+    const nameOf=(id:string)=>b.items.find((x:RecordData)=>x.productId===id)?.productName||w.products.find((p:RecordData)=>p.id===id)?.name;
+    const canShare=b.customer?.active!==false&&b.customer?.consent&&!b.customer?.paused;
+    const message=[(r.businessName||w.settings.name)+' · '+(b.number||b.orderNumber)+' · '+dateLabel(b.date),b.customerName,
       ...lines.map(l=>nameOf(l.id)+' · '+l.qty+' '+l.unit+' × '+rupees(l.rate)+' = '+rupees(l.amount)),
-      'Total '+rupees(net(i))+' · Paid '+rupees(i.paid),'Balance '+rupees(i.balance)+' · Due '+dateLabel(i.due)].join('\n');
+      'Total '+rupees(b.amount)+' · Paid '+rupees(b.paid),'Balance '+rupees(b.balance)+' · Due '+dateLabel(b.due)].join('\n');
     return <section className="pos-panel invoice-details">
-      <h2>Invoice Details</h2>
+      <h2>{b.kind==='draft'?'Draft bill':'Invoice Details'}</h2>
       <div className="invoice-body">
-        <div className="bill-between"><h2>{i.number}</h2>{chip(i)}</div>
+        <div className="bill-between"><h2>{b.number||b.orderNumber}</h2>{chip(b)}</div>
         <div className="invoice-who"><span className="store-icon"><Store/></span>
-          <div><b>{i.customerName}</b>{i.customer&&customerCode(i.customer)}</div>
-          <div><span><CalendarDays size={16}/>{dateLabel(i.date)}</span><span><ClipboardList size={16}/>{i.order?.number}</span></div>
+          <div><b>{b.customerName}</b>{b.customer&&customerCode(b.customer)}</div>
+          <div><span><CalendarDays size={16}/>{dateLabel(b.date)}</span><span><ClipboardList size={16}/>{b.orderNumber}</span></div>
         </div>
         <div className="bill-items"><div><span>Item</span><span>Qty × Rate</span><span>Amount</span></div>
           {lines.map((l,index)=><div key={index}><span>{nameOf(l.id)}<small>{l.unit}</small></span><span>{l.qty} × {rupees(l.rate)}</span><span>{rupees(l.amount)}</span></div>)}
         </div>
         <div className="bill-summary">
-          <div>Subtotal<span>{rupees(i.subtotal)}</span></div>
-          <div className="bill-saving">Discount<span>− {rupees(i.discount)}</span></div>
-          {!!i.charges&&<div>Charges<span>{rupees(i.charges)}</span></div>}
-          {!!i.tax&&<div>Tax<span>{rupees(i.tax)}</span></div>}
-          {!!i.credit&&<div>Credits<span>− {rupees(i.credit)}</span></div>}
-          <div className="pos-total">Total<span>{rupees(net(i))}</span></div>
-          <div>Paid<span>{rupees(i.paid)}</span></div>
-          <div>Balance<span>{rupees(i.balance)}</span></div>
+          <div>Subtotal<span>{rupees(r.subtotal)}</span></div>
+          <div className="bill-saving">Discount<span>− {rupees(r.discount)}</span></div>
+          {!!r.charges&&<div>Charges<span>{rupees(r.charges)}</span></div>}
+          {!!r.tax&&<div>Tax<span>{rupees(r.tax)}</span></div>}
+          {!!r.credit&&<div>Credits<span>− {rupees(r.credit)}</span></div>}
+          <div className="pos-total">Total<span>{rupees(b.amount)}</span></div>
+          {b.kind==='invoice'&&<><div>Paid<span>{rupees(b.paid)}</span></div><div>Balance<span>{rupees(b.balance)}</span></div></>}
         </div>
+        {b.kind==='draft'?<p className="pending-msg">Not invoiced yet. Confirm this order once stock is posted at a location. Drafts reserve no stock.</p>:
         <div className="bill-summary">
-          <div>Payment Method<span>{i.method}</span></div>
-          <div>Status{chip(i)}</div>
-          {i.balance>0&&<div>Due date<span>{dateLabel(i.due)}</span></div>}
-        </div>
-        {i.balance>0&&w.permissions.write.includes('payments')&&<button className="pos-outline bill-pay"
-          onClick={()=>{form({type:'payment',customerId:i.customerId,invoiceId:i.id})}}><Wallet size={17}/>Record payment</button>}
+          <div>Payment Method<span>{b.method}</span></div>
+          <div>Status{chip(b)}</div>
+          {b.balance>0&&<div>Due date<span>{dateLabel(b.due)}</span></div>}
+        </div>}
+        {b.kind==='invoice'&&b.balance>0&&w.permissions.write.includes('payments')&&<button className="pos-outline bill-pay"
+          onClick={()=>{form({type:'payment',customerId:b.customerId,invoiceId:b.id})}}><Wallet size={17}/>Record payment</button>}
         <div className="bill-buttons">
-          <a className="pos-outline" href={printPath(i)} target="_blank" rel="noreferrer"><Printer size={18}/>Print Invoice</a>
-          {w.permissions.write.includes('whatsapp')&&<button className="pos-primary" disabled={!canShare}
+          {b.kind==='draft'?b.order&&<button className="pos-primary" onClick={()=>inspect('order',b.order!)}><ClipboardList size={18}/>Open order to confirm</button>:
+          <a className="pos-outline" href={printPath(b)} target="_blank" rel="noreferrer"><Printer size={18}/>Print Invoice</a>}
+          {b.kind==='invoice'&&w.permissions.write.includes('whatsapp')&&<button className="pos-primary" disabled={!canShare}
             title={canShare?'Preview a simulated WhatsApp message':'Customer is paused, opted out or inactive'}
-            onClick={()=>{form({type:'message',customerId:i.customerId,message})}}><MessageCircle size={18}/>Share on WhatsApp</button>}
+            onClick={()=>{form({type:'message',customerId:b.customerId,message})}}><MessageCircle size={18}/>Share on WhatsApp</button>}
         </div>
       </div>
     </section>;
   }
-  if(selected&&opened)return <div className="bill-inline"><button className="pos-outline" onClick={()=>showInvoice(false)}>← All invoices</button>{details(selected)}</div>;
+  const shown=all.find(b=>b.id===selection);
+  if(shown&&opened)return <div className="bill-inline"><button className="pos-outline" onClick={()=>showBill(false)}>← All bills</button>{details(shown)}</div>;
   return <div className="billing-layout">
     <div className="bill-left">
-      <div className="bill-stats" aria-label="Today’s invoices and amounts paid against them">
-        {stats.map(([Icon,label,value])=><div key={label} className="pos-panel"><span><Icon size={26}/></span><div>{label}<strong>{value}</strong></div></div>)}
+      <div className="bill-stats" aria-label={'Totals for '+period}>
+        {stats.map(([Icon,name,value,note])=><div key={name} className="pos-panel"><span><Icon size={26}/></span>
+          <div>{name} <small>· {period}</small><strong>{value}</strong><small>{note}</small></div></div>)}
       </div>
       <section className="pos-panel bill-list">
-        <h2>All Invoices</h2>
-        <div className="bill-control">
-          <div className="bill-tabs">
-            {['All Invoices','Paid','Partial','Unpaid',...(byStatus('Credited').length||status==='Credited'?['Credited']:[])].map(s=>
-              <button key={s} aria-pressed={s===status} onClick={()=>{reset();setStatus(s)}}>{s} ({byStatus(s).length})</button>)}
-          </div>
-          <div className="bill-period"><CalendarDays size={18}/><select aria-label="Invoice period" value={period} onChange={e=>{reset();setPeriod(e.target.value)}}>
-            {['Today','Last 7 days','Last 30 days','All dates'].map(d=><option key={d}>{d}</option>)}</select></div>
+        <div className="bill-head"><h2>Bills</h2><span aria-live="polite">{rows.length} {rows.length===1?'bill':'bills'} · {rupees(rows.reduce((t,b)=>t+b.amount,0))}</span></div>
+        <div className="bill-filterbar">
+          <PosSearch placeholder="Search bill, order, customer, phone or product" value={f.q} change={q=>update({q})}/>
+          <label className="bill-select"><CalendarDays size={17}/><select aria-label="Date" value={f.period} onChange={e=>update({period:e.target.value})}>
+            {periods.map(([v,text])=><option key={v} value={v}>{text}</option>)}</select></label>
+          <label className="bill-select"><ArrowDownUp size={17}/><select aria-label="Sort" value={f.sort} onChange={e=>update({sort:e.target.value})}>
+            {sorts.map(([v,text])=><option key={v} value={v}>{text}</option>)}</select></label>
+          <button className={'pos-outline'+(more?' active':'')} aria-expanded={more} onClick={()=>showMore(!more)}><SlidersHorizontal size={17}/>More filters{extra?' ('+extra+')':''}</button>
+          <button className="pos-outline" disabled={!rows.length} onClick={()=>exportBills(rows)}><Download size={18}/>Export</button>
         </div>
-        <div className="bill-control"><PosSearch placeholder="Search invoice or customer..." value={search} change={s=>{reset();setSearch(s)}}/>
-          <button className="pos-outline" disabled={!rows.length} onClick={()=>exportInvoices(rows)}><Download size={19}/>Export</button></div>
+        {f.period==='custom'&&<div className="bill-more bill-range">
+          <label>From<input type="date" value={f.from} max={f.to||undefined} onChange={e=>update({from:e.target.value})}/></label>
+          <label>To<input type="date" value={f.to} min={f.from||undefined} onChange={e=>update({to:e.target.value})}/></label>
+        </div>}
+        {more&&<div className="bill-more">
+          <label>Customer<select value={f.customer} onChange={e=>update({customer:e.target.value})}><option value="">All customers</option>
+            {customers.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
+          <label>Product<select value={f.product} onChange={e=>update({product:e.target.value})}><option value="">All products</option>
+            {products.map(p=><option key={p}>{p}</option>)}</select></label>
+          <label>Payment<select value={f.method} onChange={e=>update({method:e.target.value})}><option value="">Any payment</option>
+            {methods.map(m=><option key={m}>{m}</option>)}<option>Not paid</option></select></label>
+          <label>Amount (₹)<span className="bill-amount">
+            <input inputMode="decimal" aria-label="Minimum amount" placeholder="Min" value={f.min} onChange={e=>{if(/^\d{0,8}(\.\d{0,2})?$/.test(e.target.value))update({min:e.target.value})}}/>–
+            <input inputMode="decimal" aria-label="Maximum amount" placeholder="Max" value={f.max} onChange={e=>{if(/^\d{0,8}(\.\d{0,2})?$/.test(e.target.value))update({max:e.target.value})}}/></span></label>
+        </div>}
+        {chips.length>0&&<div className="bill-chips">{chips.map(([text,patch])=><button key={text} onClick={()=>update(patch)} aria-label={'Remove filter '+text}>{text}<X size={14}/></button>)}
+          <button className="bill-clear" onClick={()=>update({...noFilters,status:f.status})}>Clear all</button></div>}
+        <div className="bill-tabs" role="tablist" aria-label="Bill status">
+          {tabs.map(st=><button key={st} role="tab" aria-selected={st===f.status} aria-pressed={st===f.status} onClick={()=>update({status:st})}>{st==='All'?'All bills':st==='Draft'?'Drafts':st} ({count(st)})</button>)}
+        </div>
         <div className="bill-table">
-          <div className="bill-row bill-heading">{['Invoice No.','Customer / Store','Order ID','Date','Amount','Payment','Status','Actions'].map(label=><span key={label}>{label}</span>)}</div>
-          {visible.map(i=><div key={i.id} className={'bill-row'+(selected===i?' selected':'')} onClick={()=>view(i)}>
-            <button onClick={e=>{e.stopPropagation();view(i)}}>{i.number}</button>
-            <span><b>{i.customerName}</b><span>{i.customer&&customerCode(i.customer)}</span></span>
-            <span>{i.order?.number}</span><span>{dateLabel(i.date)}<span>{time(i)}</span></span>
-            <strong>{rupees(net(i))}</strong><span>{i.method}</span>{chip(i)}
+          <div className="bill-row bill-heading">{['Bill No.','Customer / Store','Order ID','Date','Amount','Payment','Status','Actions'].map(h=><span key={h}>{h}</span>)}</div>
+          {visible.map(b=><div key={b.id} className={'bill-row'+(b.kind==='draft'?' draft':'')+(selection===b.id?' selected':'')} onClick={()=>view(b)}>
+            <button onClick={e=>{e.stopPropagation();view(b)}}>{b.number||'Draft'}</button>
+            <span><b>{b.customerName}</b><span>{b.customer&&customerCode(b.customer)}</span></span>
+            <span>{b.orderNumber}</span><span>{dateLabel(b.date)}<span>{time(b)}</span></span>
+            <strong>{rupees(b.amount)}</strong><span>{b.method}</span>{chip(b)}
             <div className="bill-actions" onClick={e=>e.stopPropagation()}>
-              <button aria-label={'View '+i.number} onClick={()=>view(i)}><Eye size={19}/></button>
-              <a href={printPath(i)} target="_blank" rel="noreferrer" aria-label={'Print '+i.number}><Printer size={18}/></a>
-              {i.order&&<button aria-label={'Order details for '+i.number} title="Order details and actions" onClick={()=>{select(i.id);inspect('order',i.order)}}><Ellipsis size={20}/></button>}
+              <button aria-label={'View '+(b.number||b.orderNumber)} onClick={()=>view(b)}><Eye size={19}/></button>
+              {b.kind==='invoice'?<a href={printPath(b)} target="_blank" rel="noreferrer" aria-label={'Print '+b.number}><Printer size={18}/></a>:<span/>}
+              {b.order&&<button aria-label={'Order details for '+(b.number||b.orderNumber)} title="Order details and actions" onClick={()=>{select(b.id);inspect('order',b.order!)}}><Ellipsis size={20}/></button>}
             </div>
           </div>)}
-          {!visible.length&&<div className="pos-empty">No matching invoices</div>}
+          {!visible.length&&<div className="pos-empty">{all.length?'No bills match these filters.':'No bills yet. Bills saved from the Orders tab appear here.'}
+            {chips.length>0&&<button className="pos-outline" onClick={()=>update({...noFilters})}>Clear filters</button>}</div>}
         </div>
         {rows.length>size&&<div className="bill-paging"><button disabled={current===0} onClick={()=>setPage(current-1)}>Previous</button>
-          {current+1} / {Math.ceil(rows.length/size)}<button disabled={(current+1)*size>=rows.length} onClick={()=>setPage(current+1)}>Next</button></div>}
+          {current+1} / {pages}<button disabled={current+1>=pages} onClick={()=>setPage(current+1)}>Next</button></div>}
       </section>
     </div>
-
   </div>;
 }

@@ -50,6 +50,7 @@ This is one business per installation. There is no tenant system, SSO, MFA, per-
 | POST `/api/demo/switch` | Explicit demo-only role switching |
 | GET `/api/workspace?page=&from=&to=` | Authorized records, balances and filtered metrics/reports |
 | POST `/api/commands` | Validated, authorized, atomic business operation |
+| PUT `/api/views/:key` | Saves the signed-in user's Billing filters, Products filters or open POS cart (`billing`, `catalogue`, `cart`; 20 KB limit, CSRF required) so they resume after a refresh or on another day |
 | GET `/api/export?kind=&ids=` | Authorized CSV for currently filtered IDs |
 | GET `/api/invoices/:id/print` | Finalized invoice and browser Print / Save as PDF |
 

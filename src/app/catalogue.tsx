@@ -4,6 +4,8 @@ import JsBarcode from 'jsbarcode';
 import {PosSearch} from './pos-search';
 import type {Props} from './pages';
 import {rupees,type RecordData,type Workspace} from './types';
+import {useSavedView} from './views';
+import {apiFetch} from './api';
 
 export function groups(rows:RecordData[]){
  const families=new Map<string,RecordData[]>();
@@ -24,6 +26,9 @@ export function stockFor(w:Workspace,v:RecordData,location:string){
  return w.stock.find((s:RecordData)=>s.id===(v.stockId||v.id))?.locations.find((s:RecordData)=>s.id===location)?.available||0;
 }
 export const priceFor=(v:RecordData,tier:string)=>v[tier]||v.pricePaise;
+// Configured packs sell normally. A pack still awaiting unit or price setup can be
+// billed into a draft at a rate entered in the cart.
+export const sellable=(v:RecordData)=>!!v.active||(['ACTIVE','PENDING'].includes(v.status)&&!v.review);
 export function Photo({product:v}:{product:RecordData}){
  return <span className="farm-photo">{v.image?<img className={v.image.includes("duck")||v.image.includes("quail")?"round-photo":""} src={v.image} alt="" loading="lazy"/>:<Package size={42}/>}</span>;
 }
@@ -37,47 +42,94 @@ function Stats({stats}){
 function pairs(rows:any[][]){
  return <dl className="farm-pairs">{rows.map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v===null||v===undefined||v===''?'Pending':String(v)}</dd></div>)}</dl>;
 }
-export function Catalogue(a){
- const {families,query,filter,category,categorySet,selected,w,warehouse,tier,cart,add,products,scan}=a;
- const [list,toggle]=useState(false),[stock,setStock]=useState(''),[detail,view]=useState<RecordData|null>(null);
- const state=(v:RecordData)=>{
-   if(v.status==='SOLDOUT')return 'Out of stock';
-   if(!v.active||warehouse==='pending')return 'Pending';
-   const n=stockFor(w,v,warehouse);
-   return n<v.conversion?'Out of stock':n<v.reorder?'Low stock':'Available';
- };
- const count=(s:string)=>families.filter(group=>group.some(v=>state(v)===s)).length;
- const visible=families.map(group=>group.filter(v=>(!category||category===v.category)&&(!stock||state(v)===stock)
-    &&[v.name,v.family,v.sku,v.barcode].join(' ').toLowerCase().includes(query.toLowerCase()))).filter(g=>g.length);
- if(detail)return <section className="pos-panel cat-detail"><button onClick={()=>view(null)}><ArrowLeft/>Back to catalogue</button><Photo product={detail}/><h2>{detail.name}</h2>
-  {pairs([['SKU',detail.sku],['Category',detail.category],['Selling unit',displayUnit(detail)],['Price',detail.pricePaise?rupees(detail.pricePaise):null],['Stock',state(detail)],['Barcode',detail.barcode],['Description',detail.description]])}
-  {detail.labelImage&&<img className="label-preview" src={detail.labelImage} alt={detail.name+' packaging'}/>}</section>;
+const tones=['amber','clay','sea','sage','plum'];
+// Products without a photo get a small initials badge instead of an empty picture frame.
+export function Thumb({product:v}:{product:RecordData}){
+ if(v.image)return <Photo product={v}/>;
+ const name=String(v.family||v.name||'');
+ const tone=tones[[...String(v.category||name)].reduce((n,c)=>n+c.charCodeAt(0),0)%tones.length];
+ return <span className={'mono-thumb '+tone} aria-hidden>{name.replace(/[^A-Za-z0-9 ]/g,' ').split(/\s+/).filter(Boolean).slice(0,2).map(x=>x[0]).join('').toUpperCase()}</span>;
+}
+export function stockState(w:Workspace,v:RecordData,location:string){
+ if(v.status==='SOLDOUT')return 'Sold out';
+ if(!v.active)return 'Setup pending';
+ if(location==='pending')return 'Stock pending';
+ const n=stockFor(w,v,location);
+ return n<(v.conversion||1)?'Out of stock':v.reorder&&n<v.reorder?'Low stock':'In stock';
+}
+export const stateClass=(s:string)=>s.toLowerCase().replace(/\s+/g,'-');
+const perUnit=(v:RecordData,rate:number)=>v.pack>1&&rate>0?rupees(Math.round(rate/v.pack))+' / '+(v.category==='Eggs'?'egg':(v.baseUnit||'unit').toLowerCase()):'';
+const tiers:[string,string][]=[['pricePaise','Selling'],['retailPaise','Retail'],['wholesalePaise','Wholesale'],['distributorPaise','Distributor'],['franchisePaise','Franchise']];
+type CatalogueView={q:string;category:string;state:string;layout:'list'|'grid'};
+
+// Products tab: a price list and stock view. Selling happens only in the Orders tab,
+// and product changes only in Product Masters, so each screen has one job.
+export function Catalogue({w,warehouse,tier,products,navigate}:{w:Workspace;warehouse:string;tier:string;products:RecordData[];navigate:Props['navigate']}){
+ const saved=w.user?.views?.catalogue||{};
+ const [view,setView]=useState<CatalogueView>({q:typeof saved.q==='string'?saved.q:'',category:typeof saved.category==='string'?saved.category:'',
+   state:typeof saved.state==='string'?saved.state:'',layout:saved.layout==='grid'?'grid':'list'});
+ const [detail,open]=useState<RecordData|null>(null);
+ useSavedView('catalogue',view);
+ const set=(patch:Partial<CatalogueView>)=>setView(old=>({...old,...patch}));
+ const state=(v:RecordData)=>stockState(w,v,warehouse);
+ const rate=(v:RecordData)=>priceFor(v,tier)||0;
+ const categories=[...new Set<string>(products.map(v=>v.category).filter(Boolean))];
+ const states=['Ready to sell',...['Setup pending','Stock pending','In stock','Low stock','Out of stock','Sold out'].filter(s=>products.some(v=>state(v)===s))];
+ const matches=(v:RecordData)=>(!view.category||v.category===view.category)
+   &&(!view.state||(view.state==='Ready to sell'?!!v.active:state(v)===view.state))
+   &&[v.name,v.family,v.sku,v.barcode,v.category].join(' ').toLowerCase().includes(view.q.trim().toLowerCase());
+ const families=groups(products).map(g=>g.filter(matches)).filter(g=>g.length);
+ const rows=families.flat();
+ const manage=w.permissions.view.includes('settings');
+ if(detail){
+   const n=warehouse==='pending'?null:stockFor(w,detail,warehouse);
+   return <section className="pos-panel cat-detail"><button onClick={()=>open(null)}><ArrowLeft/>Back to products</button>
+     <div className="cat-detail-head"><Thumb product={detail}/><div><h2>{detail.family||detail.name}</h2><span>{detail.name} · {displayUnit(detail)}</span>
+       <span className={'state-chip '+stateClass(state(detail))}>{state(detail)}</span></div></div>
+     <h3>Prices</h3>
+     {pairs(tiers.map(([k,name])=>[name+' rate',detail[k]?rupees(detail[k])+(perUnit(detail,detail[k])?' · '+perUnit(detail,detail[k]):''):null]))}
+     <h3>Product</h3>
+     {pairs([['SKU',detail.sku],['Category',detail.category],['Selling unit',displayUnit(detail)],['Stock at this location',n===null?'Stock pending':Math.floor(n/(detail.conversion||1))+' '+(detail.pack>1?'packs':'units')],
+       ['Barcode',detail.barcode],['GST %',detail.gst],['Description',detail.description]])}
+     {detail.labelImage&&<img className="label-preview" src={detail.labelImage} alt={detail.name+' packaging'}/>}
+     <div className="cat-buttons"><button className="pos-outline" onClick={()=>navigate('orders')}><ShoppingBag size={18}/>Sell in Orders</button>
+       {manage&&<button className="pos-primary" onClick={()=>navigate('masters/products')}><Pencil size={17}/>Edit in Product Masters</button>}</div>
+   </section>;
+ }
+ const counts=[['Items',products.length,Box],['Ready to sell',products.filter(v=>v.active).length,CheckCircle2],
+   ['Setup pending',products.filter(v=>!v.active&&v.status!=='SOLDOUT').length,TriangleAlert],['Sold out',products.filter(v=>state(v)==='Sold out'||state(v)==='Out of stock').length,XCircle]];
  return <>
-   <Stats stats={[[ 'Total Products',families.length,Box],['Available',count('Available'),CheckCircle2],['Low Stock',count('Low stock'),TriangleAlert],['Out of Stock',count('Out of stock'),XCircle]]}/>
-   <div className="cat-controls" onKeyDown={scan}>
-    <PosSearch value={query} change={filter} placeholder="Search by product name or SKU..."/>
-    <select aria-label="Category" value={category} onChange={e=>categorySet(e.target.value)}><option value="">All Products</option>
-     {[...new Set<string>(products.map(v=>v.category))].map(c=><option key={c}>{c}</option>)}</select>
-    <select aria-label="Stock status" value={stock} onChange={e=>setStock(e.target.value)}><option value="">Stock Status: All</option>
-      {['Available','Low stock','Out of stock','Pending'].map(s=><option key={s}>{s}</option>)}</select>
-    <div className="pack-picker"><button aria-pressed={!list} onClick={()=>toggle(false)}><Grid2X2 size={17}/>Grid</button><button aria-pressed={list} onClick={()=>toggle(true)}><List size={17}/>List</button></div>
+   <Stats stats={counts}/>
+   <div className="cat-controls">
+    <PosSearch value={view.q} change={q=>set({q})} placeholder="Search product, SKU or barcode"/>
+    <select aria-label="Category" value={view.category} onChange={e=>set({category:e.target.value})}><option value="">All categories</option>
+     {categories.map(c=><option key={c}>{c}</option>)}</select>
+    <select aria-label="Status" value={view.state} onChange={e=>set({state:e.target.value})}><option value="">All statuses</option>
+      {states.map(s=><option key={s}>{s}</option>)}</select>
+    <div className="pack-picker" role="group" aria-label="Layout"><button aria-pressed={view.layout==='list'} onClick={()=>set({layout:'list'})}><List size={17}/>List</button>
+      <button aria-pressed={view.layout==='grid'} onClick={()=>set({layout:'grid'})}><Grid2X2 size={17}/>Grid</button></div>
    </div>
-   {warehouse==='pending'&&<p className="pending-msg">Stock counts await approval. Configured packs can be added to drafts.</p>}
-   <div className={'cat-grid'+(list?' as-list':'')}>
-    {visible.map(group=>{
-      const v=group.find(x=>selected[x.family]===x.id)||group[0];
-      const stateLabel=state(v);
-      return <section key={v.family} className="pos-panel cat-card">
-        <Photo product={v}/><div className="cat-info"><h2>{v.family}</h2><span>SKU {v.sku||'pending'}</span>
-         <span><Box size={17}/>{displayUnit(v)}</span><em>{v.pricePaise?rupees(priceFor(v,tier)):'Price pending'}</em>
-         <span><Layers size={17}/>{stateLabel==='Available'?Math.floor(stockFor(w,v,warehouse)/v.conversion)+' available':stateLabel}</span></div>
-        {group.length>1&&<PackPicker {...a} group={group} v={v}/>}
-        <div className="cat-buttons"><button onClick={()=>view(v)}>View details <ChevronRight size={17}/></button>
-        <button className="pos-primary" disabled={!v.active||!w.permissions.write.includes('orders')} onClick={()=>add(v)}><ShoppingBag size={18}/>{v.active?(warehouse==='pending'?'Add to draft':'Add to Order'):stateLabel}{cart[v.id]?' ('+cart[v.id]+')':''}</button></div>
-      </section>;
-    })}
-   </div>
-   {!visible.length&&<p>No products match the selected filters.</p>}
+   {warehouse==='pending'&&<p className="pending-msg">Stock counts are pending, so items sell as drafts. Sell from the Orders tab.</p>}
+   <p className="cat-count" aria-live="polite">{rows.length} of {products.length} items{view.q||view.category||view.state?<> · <button onClick={()=>set({q:'',category:'',state:''})}>Clear filters</button></>:null}</p>
+   {view.layout==='list'?<div className="pos-panel price-list" role="table" aria-label="Price list">
+     <div className="price-row price-head" role="row">{['Product','Category','Pack','Rate','Stock','Status',''].map(h=><span key={h} role="columnheader">{h}</span>)}</div>
+     {rows.map(v=><div key={v.id} className="price-row" role="row" onClick={()=>open(v)}>
+       <span className="price-name"><Thumb product={v}/><span><b>{v.family||v.name}</b><small>{v.sku?'SKU '+v.sku:'SKU pending'}</small></span></span>
+       <span>{v.category}</span><span>{displayUnit(v)}</span>
+       <span className="price-rate"><b>{rate(v)?rupees(rate(v)):'Rate pending'}</b><small>{perUnit(v,rate(v))}</small></span>
+       <span>{warehouse==='pending'||!v.active?'—':Math.floor(stockFor(w,v,warehouse)/(v.conversion||1))}</span>
+       <span><span className={'state-chip '+stateClass(state(v))}>{state(v)}</span></span>
+       <button aria-label={'Details for '+v.name} onClick={e=>{e.stopPropagation();open(v)}}><ChevronRight size={18}/></button>
+     </div>)}
+   </div>:<div className="cat-grid">
+    {families.map(group=><section key={group[0].family||group[0].id} className="pos-panel cat-card">
+      <div className="cat-card-head"><Thumb product={group[0]}/><div><h2>{group[0].family||group[0].name}</h2><span>{group[0].category}</span></div></div>
+      <ul className="cat-prices">{group.map(v=><li key={v.id}><button onClick={()=>open(v)}>
+        <span>{displayUnit(v)}</span><span className="price-rate"><b>{rate(v)?rupees(rate(v)):'Rate pending'}</b><small>{perUnit(v,rate(v))}</small></span>
+        <span className={'state-chip '+stateClass(state(v))}>{state(v)}</span></button></li>)}</ul>
+    </section>)}
+   </div>}
+   {!rows.length&&<p className="pos-empty">No products match these filters.</p>}
  </>;
 }
 const sections={
@@ -109,8 +161,8 @@ function Label({r}:{r:RecordData}){
    <button disabled={!code} className="pos-outline" onClick={()=>window.print()}><Printer size={18}/>Print label</button>
  </div>;
 }
-export function ProductMasters({w,command,navigate}:Props){
- const [query,filter]=useState(''),[category,setCat]=useState(''),[status,setStatus]=useState('');
+export function ProductMasters({w,command,navigate,params}:Props){
+ const [query,filter]=useState(params.get('product')||''),[category,setCat]=useState(''),[status,setStatus]=useState('');
  const [id,select]=useState(''),[tab,change]=useState(tabs[0]),[draft,edit]=useState<RecordData|null>(null);
  const [message,notify]=useState(''),[busy,lock]=useState(false),[print,preview]=useState(false);
  const file=useRef<HTMLInputElement>(null);
@@ -136,8 +188,8 @@ export function ProductMasters({w,command,navigate}:Props){
  async function upload(f:File){
    lock(true);
    try{
-     const {csrf}=await (await fetch('/api/bootstrap')).json();
-     const response=await fetch('/api/products/import',{method:'POST',body:f,headers:{'Content-Type':'application/octet-stream','X-CSRF-Token':csrf}});
+     const {csrf}=await (await apiFetch('/api/bootstrap')).json();
+     const response=await apiFetch('/api/products/import',{method:'POST',body:f,headers:{'Content-Type':'application/octet-stream','X-CSRF-Token':csrf}});
      const report=await response.json();
      if(!response.ok)throw Error(report.error);
      window.location.reload();

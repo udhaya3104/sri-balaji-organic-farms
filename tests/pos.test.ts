@@ -42,3 +42,17 @@ test('Invoice states distinguish customer payments from credited orders',()=>{
   assert.equal(net({...i,credit:90000}),300000);
 });
 
+
+test('Cart rates link per-egg and pack prices and store the pack rate in paise',async()=>{
+  const {rateFromInput,inputFromRate}=await import('../src/app/pos-model.ts');
+  assert.equal(rateFromInput('15',6),9000);
+  assert.equal(rateFromInput('90'),9000);
+  assert.equal(inputFromRate(9000,6),'15');
+  assert.equal(inputFromRate(7500,6),'12.50');
+  assert.equal(inputFromRate(10000,6),'16.67');
+  assert.equal(rateFromInput('5.30'),530);
+  assert.equal(rateFromInput(''),0);
+  assert.equal(rateFromInput('.'),0);
+  assert.equal(inputFromRate(0),'');
+  for(const bad of ['-1','1.234','abc','1e3','12345678'])assert.equal(rateFromInput(bad),null);
+});

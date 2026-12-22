@@ -103,7 +103,7 @@ export function importRecords(store:Store,products:any[],customers:Awaited<Retur
     if(phone&&customers.filter(c=>c.phone===phone).length>1){duplicates.push(row);reasons.push('Duplicate mobile')}
     const legacy={totalOrders:raw[2],orderAmount:raw[3],loyaltyPoints:raw[4],ledger:raw[5]};
     const id='client-'+row;
-    store.db.prepare('INSERT INTO customer_stage VALUES(?,?)').run(id,JSON.stringify({row,raw,reasons}));
+    store.db.prepare('INSERT INTO customer_stage(id,data) VALUES(?,?)').run(id,JSON.stringify({row,raw,reasons}));
     if(reasons.length)continue;
     store.add('customers',{id,code:'CUS-'+String(row-5).padStart(3,'0'),name:String(raw[0]).trim(),phone,person:'',area:'',address:'',
       category:'',consent:false,paused:true,active:true,legacy,creditLimit:null,terms:null,defaultPrice:null,interval:null,notes:''});
@@ -118,7 +118,7 @@ export function importRecords(store:Store,products:any[],customers:Awaited<Retur
     held:mapped.filter(p=>p.review).map(p=>p.name),pending:mapped.filter(p=>!p.configured).map(p=>p.id),
     barcodes:mapped.filter(p=>p.barcode).length,sourceCustomers:customers.length,resolved,duplicates,missingNames,invalidNumbers,
     customersHeld:customers.length-resolved,createdAt:new Date().toISOString()};
-  store.db.prepare('INSERT INTO imports VALUES(?,?)').run(key,JSON.stringify(report));
+  store.db.prepare('INSERT INTO imports(id,data) VALUES(?,?)').run(key,JSON.stringify(report));
   store.add('audits',{action:'Client import',actorId:'owner',actor:store.get('users','owner').name,recordId:key,at:report.createdAt,after:report});
   return report;
 }

@@ -3,5 +3,10 @@ dist
 data
 .git
 .env
+.env.*
 *.png
+*.sqlite
+*.sqlite-*
+*.log
 docs/verification
+.claude

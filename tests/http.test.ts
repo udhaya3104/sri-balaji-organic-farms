@@ -31,3 +31,24 @@ test('Password-mode authentication does not offer automatic sessions or demo rol
  const store=new Store(':memory:');seed(store);const server=createApp(store,{demo:false,password:'testing-private-password-123'}).listen(0,'127.0.0.1');await new Promise<void>(r=>server.once('listening',r));const base=`http://127.0.0.1:${(server.address() as any).port}`;
  try{assert.equal((await fetch(base+'/api/bootstrap')).status,401);const bad=await fetch(base+'/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:'wrong'})});assert.equal(bad.status,401);const login=await fetch(base+'/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:'testing-private-password-123'})});assert.equal(login.status,200);const csrf=(await login.json() as any).csrf,cookie=login.headers.get('set-cookie')!.split(';')[0];const change=await fetch(base+'/api/demo/switch',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf,Cookie:cookie},body:JSON.stringify({userId:'warehouse'})});assert.equal(change.status,403)}finally{await new Promise<void>(r=>server.close(()=>r()));store.close()}
 });
+test('Saved views persist per user across sessions and reject unknown keys, bad values and missing CSRF',async()=>{
+ const store=new Store(':memory:');seed(store);const server=createApp(store).listen(0,'127.0.0.1');await new Promise<void>(r=>server.once('listening',r));const base=`http://127.0.0.1:${(server.address() as any).port}`;
+ const session=async()=>{const r=await fetch(base+'/api/bootstrap');return {cookie:r.headers.get('set-cookie')!.split(';')[0],csrf:((await r.json()) as any).csrf}};
+ try{
+  const a=await session();
+  const put=(key:string,value:unknown,csrf=a.csrf)=>fetch(base+'/api/views/'+key,{method:'PUT',headers:{Cookie:a.cookie,'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({value})});
+  assert.equal((await put('billing',{status:'Draft',period:'month'})).status,200);
+  assert.equal((await put('cart',{cart:{white30:2},rates:{white30:31000}})).status,200);
+  assert.equal((await put('secrets',{a:1})).status,404);
+  assert.equal((await put('billing',[1,2])).status,400);
+  assert.equal((await put('billing',{q:'x'.repeat(30000)})).status,400);
+  assert.equal((await put('billing',{status:'Paid'},'wrong-token')).status,403);
+  // A new session for the same user, as on the next day, sees the saved views.
+  const b=await session();
+  const boot=await (await fetch(base+'/api/bootstrap',{headers:{Cookie:b.cookie}})).json() as any;
+  assert.deepEqual(boot.user.views.billing,{status:'Draft',period:'month'});
+  assert.deepEqual(boot.user.views.cart.rates,{white30:31000});
+  assert.equal((await put('cart',null)).status,200);
+  assert.equal(store.get('users',boot.user.id).views.cart,undefined);
+ }finally{server.close()}
+});

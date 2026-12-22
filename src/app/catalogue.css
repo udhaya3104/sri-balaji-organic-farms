@@ -52,7 +52,6 @@
 @media(max-width:500px){.bill-inline .invoice-body {padding:12px}.bill-inline .bill-buttons {flex-wrap:wrap}}
 .cat-detail,.review-order {max-width:920px;padding:24px;margin:auto;background:#fffdf9}
 .cat-detail {max-width:610px}
-.cat-detail .farm-photo {width:140px;margin:20px auto}
 .master-layout {display:grid;grid-template-columns:minmax(0,1.75fr) minmax(345px,1fr);align-items:start;gap:14px}
 .master-list {padding:10px}
 .master-row {display:grid;grid-template-columns:4% 2fr 1fr .62fr .69fr .95fr 6%;gap:7px;align-items:center;min-height:78px;padding:10px 7px;border-bottom:1px solid #e9dfd5;overflow-wrap:anywhere;font-size:clamp(12px,.96vw,16px);cursor:pointer}
@@ -82,13 +81,94 @@
 .client-pos .cart-desktop {position:sticky;top:85px;align-self:start;max-height:calc(100dvh - 98px);overflow-y:auto;scrollbar-width:thin}
 .client-pos .product-tap {height:auto}
 .client-pos .product-tap:disabled {opacity:.82}
-.client-pos .product-tap .farm-photo {aspect-ratio:1.7}
+.client-pos .product-tap .farm-photo {aspect-ratio:2}
 .client-pos .pos-product {display:flex;flex-direction:column;justify-content:space-between}
 .pos-product .pack-picker {margin:0 6px 8px}
 .pos-product .pack-picker button {flex:auto;font-size:12px;padding:5px;min-height:32px}
 .client-pos .cart-qty input {appearance:textfield}
 .client-pos .cart-qty input::-webkit-inner-spin-button {appearance:none}
 .client-pos .pos-grid {align-items:stretch}
+/* POS header: each tab states its one job */
+.pos-heading {display:grid;gap:2px;min-width:0}
+.pos-heading p {margin:0;color:#6b5a48;font-size:15px}
+/* Orders tab: compact product tiles */
+.client-pos .pos-grid {grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:10px}
+.client-pos .product-tap {display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:5px;padding:6px 6px 10px}
+.client-pos .product-tap>:not(.farm-photo) {margin-inline:4px}
+.client-pos .pos-product.compact .product-tap {grid-template-columns:44px minmax(0,1fr);align-items:center;column-gap:10px;padding:10px 8px}
+.client-pos .pos-product.compact .product-tap>* {margin-inline:0}
+.client-pos .pos-product.compact :is(.product-price,.per-unit) {grid-column:1/-1}
+.tile-name {display:grid;gap:1px;min-width:0}
+.tile-name b {font-size:15px;line-height:1.25;overflow-wrap:anywhere}
+.tile-name small,.client-pos .per-unit {font-size:12px;color:#6b5a48;margin:0}
+.client-pos .product-price {align-items:center}
+.client-pos .product-price em {font-size:17px}
+/* The older tray POS hides price text on phones; keep the status chip readable here */
+.client-pos .product-price .state-chip {font-size:11.5px}
+.client-pos .product-price .state-chip::before {content:none}
+.client-pos .pos-product .pack-picker {margin:0 8px 8px}
+.pos .pos-product .pack-picker button {background:#fffaf3;color:#3b2f24;border-color:#e0d3c3;font-weight:600}
+.pos .pos-product .pack-picker button[aria-pressed=true] {background:#e7efd9;color:#0b3816;border-color:#6e8f55;box-shadow:inset 0 0 0 1px #6e8f55}
+.pos .pos-filters button span {font-size:12px;font-weight:700;background:#0000000d;border-radius:999px;padding:1px 7px}
+.pos .pos-filters button[aria-pressed=true] span {background:#ffffff2e}
+/* Initials badge for products without a photo */
+.mono-thumb {display:grid;place-items:center;width:44px;aspect-ratio:1;border-radius:10px;font-weight:700;font-size:15px;letter-spacing:.4px;flex:none}
+.mono-thumb.amber {background:#fbecc8;color:#8a5a0b}
+.mono-thumb.clay {background:#f6dfd5;color:#8d3b1f}
+.mono-thumb.sea {background:#dcebf1;color:#1f5a73}
+.mono-thumb.sage {background:#e3eed6;color:#335a1d}
+.mono-thumb.plum {background:#efe0ec;color:#6b2c5d}
+/* Stock and setup status, shared by Orders and Products */
+.state-chip {display:inline-flex;align-items:center;font-size:11.5px;font-weight:700;border-radius:6px;padding:3px 7px;background:#eee5db;color:#5d4c3a;white-space:nowrap;font-style:normal}
+.state-chip.in-stock {background:#e4efd3;color:#174a16}
+.state-chip.low-stock {background:#ffefc7;color:#7d4a05}
+.state-chip.out-of-stock,.state-chip.sold-out {background:#fde3dc;color:#9e2416}
+.state-chip.setup-pending {background:#f3e8d4;color:#7d5a26}
+.state-chip.stock-pending {background:#eceee4;color:#4a5a35}
+/* Products tab: price list */
+.cat-count {margin:0 0 10px;color:#5d5145;font-size:14px;font-weight:600}
+.pos .cat-count button {color:var(--pine);text-decoration:underline;text-underline-offset:2px;font-weight:600}
+.price-list {padding:4px 10px}
+.price-row {display:grid;grid-template-columns:minmax(0,2.3fr) minmax(0,1.2fr) minmax(0,.9fr) minmax(0,1.1fr) minmax(0,.6fr) minmax(0,1fr) 32px;gap:10px;align-items:center;padding:9px 6px;border-bottom:1px solid #ebe2d7;font-size:14px;cursor:pointer}
+.price-row:not(.price-head):hover {background:#f7f1e7}
+.price-head {font-weight:700;background:#f1eadf;border-radius:9px;cursor:auto;margin-top:6px;font-size:13px}
+.price-row:last-child {border-bottom:0}
+.price-name {display:flex;align-items:center;gap:10px;min-width:0}
+.price-name .farm-photo,.price-name .mono-thumb {width:40px;flex:none}
+.price-name span {min-width:0;overflow-wrap:anywhere}
+.price-row small {display:block;font-size:12px;color:#6b5a48;margin-top:2px}
+.price-rate b {color:var(--green)}
+.pos .price-row>button {width:32px;height:32px;color:var(--pine);border-radius:8px}
+.cat-card {display:flex;flex-direction:column;gap:12px;padding:14px}
+.cat-card-head {display:flex;align-items:center;gap:12px}
+.cat-card-head .farm-photo,.cat-card-head .mono-thumb {width:56px;flex:none}
+.cat-card-head h2 {font-size:17px}
+.cat-card-head span {font-size:13px;color:#6b5a48}
+.cat-prices {list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.pos .cat-prices button {width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;text-align:left;justify-content:stretch;padding:8px 10px;border:1px solid #e6dbcd;border-radius:9px;background:#fffaf3}
+.pos .cat-prices button:hover {background:#f4eddf}
+.cat-prices .state-chip {grid-column:1/-1;justify-self:start}
+.cat-prices .price-rate {text-align:right}
+.cat-detail h3 {margin:18px 0 0;font-size:15px}
+.cat-detail-head {display:flex;align-items:center;gap:14px;margin:16px 0 4px}
+.cat-detail-head .farm-photo,.cat-detail-head .mono-thumb {width:72px;flex:none}
+.cat-detail-head>div {display:grid;gap:5px;justify-items:start}
+.cat-detail-head span {font-size:14px;color:#5d5145}
+/* Cart line: rate per egg ⇄ rate per pack, then quantity, then amount */
+.client-pos .cart-line {grid-template-columns:62px minmax(0,1fr) auto;align-items:start;row-gap:10px}
+.client-pos .cart-line .farm-photo {width:62px}
+.client-pos .cart-line .line-remove {width:30px;height:30px;color:#6b5a48}
+.client-pos .rate-reset {justify-self:start;font-size:12px;color:var(--pine);text-decoration:underline;text-underline-offset:2px}
+.client-pos .line-fields {grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.7fr) minmax(0,1fr);gap:8px;align-items:end}
+.client-pos .line-fields.pack {grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,.7fr) minmax(0,1fr)}
+.client-pos .line-fields label {display:grid;gap:4px;font-size:11.5px;font-weight:600;color:#6b5a48;line-height:1.2}
+.client-pos .line-fields input {width:100%;min-width:0;padding:7px 4px;font-size:15px;font-weight:700;text-align:center;border:1px solid #cbb79d;border-radius:7px;background:var(--paper);appearance:textfield}
+.client-pos .line-fields input::-webkit-inner-spin-button {appearance:none}
+.client-pos .line-fields input:focus {border-color:var(--pine);outline:2px solid #c9dcb5;outline-offset:0}
+.client-pos .line-fields input[aria-invalid=true] {border-color:#c2410c;background:#fff4ec}
+.client-pos .line-total {display:grid;justify-items:end;gap:4px;font-size:11.5px;font-weight:600;color:#6b5a48}
+.client-pos .line-total b {font-size:16px;color:#15130e;padding-block:7px;white-space:nowrap}
+.client-pos .rate-needed {color:#9a3412;background:#fff1e6;margin-bottom:6px}
 .review-order {display:grid;gap:14px}
 .review-order p {margin:0}
 .review-head {border-bottom:1px solid var(--line);padding-bottom:12px}
@@ -135,6 +215,22 @@
  .review-fields {grid-template-columns:1fr}
  .review-line {grid-template-columns:1fr auto auto;gap:8px;font-size:13px}
  .review-line .farm-photo {display:none}
+ .client-pos .cart-line {grid-template-columns:48px minmax(0,1fr) auto}
+ .client-pos .pos-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .client-pos .pos-product.compact .product-tap {grid-template-columns:36px minmax(0,1fr);column-gap:8px;padding:8px 6px}
+ .client-pos .pos-product .mono-thumb {width:36px;font-size:13px}
+ .tile-name b {font-size:14px}
+ .pos-heading p {font-size:13px}
+ .price-row {grid-template-columns:minmax(0,1fr) auto 24px;gap:4px 8px;padding:10px 2px}
+ .price-head {display:none}
+ .price-row>span:nth-child(2),.price-row>span:nth-child(5) {display:none}
+ .price-row>span:nth-child(3) {grid-area:2/1;font-size:12px;color:#6b5a48;padding-left:50px}
+ .price-row>.price-rate {grid-area:1/2;text-align:right}
+ .price-row>span:nth-child(6) {grid-area:2/2;justify-self:end}
+ .price-row>button {grid-area:1/3/3/4}
+ .cat-controls select {flex-basis:calc(50% - 4px);max-width:none}
+ .client-pos .cart-line .farm-photo {width:48px}
+ .client-pos .line-fields {gap:6px}
  .crm-shell .drawer-overlay {padding:6px}
  .crm-shell .drawer {max-height:96dvh}
  .pos .cat-buttons :is(.pos-primary,.pos-outline) {font-size:13px;padding:8px}

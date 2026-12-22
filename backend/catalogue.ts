@@ -29,6 +29,7 @@ export function saveVariant(store:Store,p:any){
     requireThat(checksum%10===0,'Invalid EAN-13 check digit');
   }
   for(const key of ['sku','barcode'])requireThat(!fields[key]||!products.some(x=>x.id!==p.id&&x[key]===fields[key]),'Duplicate '+key);
+  if(old&&old.baseUnit!==fields.baseUnit)requireThat(!store.all('movements').some(m=>m.productId===old.id),'Posted units cannot be changed. Create a new SKU.');
   const sourceId=p.stockId===undefined?old?.stockId:p.stockId;
   fields.stockId=sourceId||old?.id||null;
   if(old&&fields.stockId!==(old.stockId||old.id)){
