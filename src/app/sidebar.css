@@ -146,3 +146,8 @@
   .module-children, .module-chevron { transition: none; }
   .sidebar.mobile-open { animation: none; }
 }
+
+/* Sign out: sidebar profile and top bar */
+.nav-signout { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border: 1px solid #ffffff24; border-radius: 9px; background: transparent; color: #d4c4b3; cursor: pointer; }
+.nav-signout:hover, .nav-signout:focus-visible { color: var(--nav-gold); border-color: var(--nav-gold); outline: none; }
+.signout-button { order: 3; flex: none; }

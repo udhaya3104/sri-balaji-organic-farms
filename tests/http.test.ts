@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {Store} from '../backend/db.ts';
 import {seed} from '../backend/seed.ts';
+import {setPassword} from '../backend/auth.ts';
 process.env.NODE_ENV='test';
 const {createApp}=await import('../backend/server.ts');
 test('HTTP workflow: session, CSRF, create customer/order/payment, export, deep data and role denial',async()=>{
@@ -28,8 +29,8 @@ test('HTTP workflow: session, CSRF, create customer/order/payment, export, deep 
  }finally{await new Promise<void>(resolve=>server.close(()=>resolve()));store.close()}
 });
 test('Password-mode authentication does not offer automatic sessions or demo role switching',async()=>{
- const store=new Store(':memory:');seed(store);const server=createApp(store,{demo:false,password:'testing-private-password-123'}).listen(0,'127.0.0.1');await new Promise<void>(r=>server.once('listening',r));const base=`http://127.0.0.1:${(server.address() as any).port}`;
- try{assert.equal((await fetch(base+'/api/bootstrap')).status,401);const bad=await fetch(base+'/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:'wrong'})});assert.equal(bad.status,401);const login=await fetch(base+'/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:'testing-private-password-123'})});assert.equal(login.status,200);const csrf=(await login.json() as any).csrf,cookie=login.headers.get('set-cookie')!.split(';')[0];const change=await fetch(base+'/api/demo/switch',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf,Cookie:cookie},body:JSON.stringify({userId:'warehouse'})});assert.equal(change.status,403)}finally{await new Promise<void>(r=>server.close(()=>r()));store.close()}
+ const store=new Store(':memory:');seed(store);store.update('users','owner',{phone:'9876543210'});setPassword(store,'owner','testing-private-password-123');const server=createApp(store,{demo:false}).listen(0,'127.0.0.1');await new Promise<void>(r=>server.once('listening',r));const base=`http://127.0.0.1:${(server.address() as any).port}`;
+ try{assert.equal((await fetch(base+'/api/bootstrap')).status,401);const bad=await fetch(base+'/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({login:'9876543210',password:'wrong'})});assert.equal(bad.status,401);const login=await fetch(base+'/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({login:'+91 98765 43210',password:'testing-private-password-123'})});assert.equal(login.status,200);const csrf=(await login.json() as any).csrf,cookie=login.headers.get('set-cookie')!.split(';')[0];const change=await fetch(base+'/api/demo/switch',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf,Cookie:cookie},body:JSON.stringify({userId:'warehouse'})});assert.equal(change.status,403)}finally{await new Promise<void>(r=>server.close(()=>r()));store.close()}
 });
 test('Saved views persist per user across sessions and reject unknown keys, bad values and missing CSRF',async()=>{
  const store=new Store(':memory:');seed(store);const server=createApp(store).listen(0,'127.0.0.1');await new Promise<void>(r=>server.once('listening',r));const base=`http://127.0.0.1:${(server.address() as any).port}`;

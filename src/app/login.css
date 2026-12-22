@@ -1,0 +1,79 @@
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;1,9..144,500&display=swap');
+
+.signin{min-height:100dvh;display:grid;grid-template-columns:minmax(0,1.12fr) minmax(480px,.88fr);background:#fffcf6;font-family:'DM Sans',system-ui,sans-serif;color:#1d2a1f}
+
+/* Brand side */
+.signin-brand{position:relative;overflow:hidden;display:flex;flex-direction:column;padding:clamp(32px,3.4vw,64px) clamp(32px,4.2vw,80px);color:#f6ede1;
+  background:radial-gradient(900px 620px at 10% 6%,#1f6a33 0,transparent 60%),radial-gradient(720px 540px at 94% 98%,#8a5a1d5c 0,transparent 62%),linear-gradient(155deg,#0b4a1b 0%,#073d17 46%,#042a0f 100%)}
+.signin-brand:before{content:'';position:absolute;inset:0;background-image:radial-gradient(#ffffff10 1px,transparent 1px);background-size:22px 22px;-webkit-mask-image:linear-gradient(180deg,#000,transparent 72%);mask-image:linear-gradient(180deg,#000,transparent 72%);pointer-events:none}
+.signin-brand:after{content:'';position:absolute;width:640px;height:800px;right:-200px;top:-260px;border:1px solid #ffda9e26;border-radius:50% 50% 50% 50%/58% 58% 42% 42%;pointer-events:none}
+.signin-mark{display:flex;align-items:center;gap:15px;position:relative;z-index:1}
+.signin-mark span{width:60px;height:60px;border-radius:50%;background:#fff;display:grid;place-items:center;box-shadow:0 10px 26px #00000059,0 0 0 5px #ffffff14;flex-shrink:0}
+.signin-mark img{height:44px}
+.signin-mark b{font:600 19px/1.15 Poppins,sans-serif;letter-spacing:.4px;text-transform:uppercase;color:#fffaf0}
+.signin-mark small{display:block;font:500 11px/1.5 'DM Sans',sans-serif;letter-spacing:3.4px;color:#ffda9e;margin-top:3px}
+.signin-story{position:relative;z-index:1;max-width:680px;margin-top:clamp(48px,13vh,150px)}
+.signin-story>small{display:flex;align-items:center;gap:12px;font:600 12px 'DM Sans',sans-serif;letter-spacing:3.5px;text-transform:uppercase;color:#ffda9e}
+.signin-story>small:before{content:'';width:30px;height:1px;background:#ffda9e}
+.signin-story h2{font:500 clamp(40px,3.5vw,66px)/1.06 Fraunces,Georgia,serif;letter-spacing:-1.6px;margin:22px 0;color:#fffaf0}
+.signin-story h2 em{font-style:italic;color:#ffda9e}
+.signin-story p{font-size:17px;line-height:1.7;color:#d5e0cb;max-width:440px;margin:0}
+.signin-story ul{list-style:none;padding:0;margin:34px 0 0;display:flex;flex-wrap:wrap;gap:10px;max-width:520px}
+.signin-story li{display:flex;align-items:center;gap:9px;padding:10px 16px;border-radius:999px;background:#ffffff12;border:1px solid #ffffff21;font-size:14px;color:#f6ede1}
+.signin-story li svg{color:#ffda9e}
+.signin-baskets{position:absolute;right:clamp(16px,4vw,80px);bottom:clamp(56px,9vh,120px);width:clamp(300px,21vw,410px);aspect-ratio:1;pointer-events:none}
+.signin-baskets i{position:absolute;inset:4%;border-radius:50%;background:radial-gradient(circle,#ffda9e4d 0,#ffda9e17 46%,transparent 70%)}
+.signin-baskets img{position:absolute;bottom:0}
+.signin-baskets .big{width:100%;right:0;filter:drop-shadow(0 30px 38px #00000080)}
+.signin-baskets .small{width:46%;left:-30%;bottom:-3%;filter:drop-shadow(0 20px 26px #00000080)}
+.signin-brand footer{position:relative;z-index:1;margin-top:auto;font-size:12.5px;color:#b5c5ab;letter-spacing:.3px}
+
+/* Sign-in side */
+/* The app's global main{max-width;margin:auto} would shrink this panel to its content. */
+.signin-panel{margin:0;max-width:none;width:100%;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:48px clamp(24px,4vw,72px) 72px;background:radial-gradient(640px 420px at 100% 0,#f3e6cf 0,transparent 70%),#fffcf6}
+.signin-card{width:100%;max-width:440px}
+.signin-card h1{font:600 36px/1.15 Poppins,sans-serif;letter-spacing:-1px;color:#173320;margin:0}
+.signin-lead{color:#6f6a5f;font-size:15.5px;line-height:1.6;margin:10px 0 30px}
+.signin-field{display:block;margin-bottom:20px}
+.signin-field>span:first-child{display:block;font-size:13.5px;font-weight:600;color:#3d3a33;margin-bottom:8px}
+.signin-input{display:flex;align-items:center;gap:10px;height:54px;padding:0 6px 0 16px;border:1.5px solid #e2d6c3;border-radius:12px;background:#fff;transition:border-color .15s,box-shadow .15s}
+.signin-input>svg{color:#8a8172;flex-shrink:0}
+.signin-input:focus-within{border-color:#0b4a1b;box-shadow:0 0 0 4px #0b4a1b1f}
+.signin-input:focus-within>svg{color:#0b4a1b}
+.signin-input input{flex:1;min-width:0;height:100%;border:0;outline:0;background:transparent;font:500 16px 'DM Sans',sans-serif;color:#1d2a1f;padding:0}
+.signin-input input::placeholder{color:#b3a996;font-weight:400}
+.signin-eye{width:42px;height:42px;border:0;background:transparent;border-radius:9px;color:#8a8172;display:grid;place-items:center;cursor:pointer;flex-shrink:0}
+.signin-eye:hover,.signin-eye:focus-visible{background:#f4ede1;color:#0b4a1b;outline:0}
+.signin-caps{display:block;margin-top:7px;font-style:normal;font-size:12.5px;color:#a2600f}
+.signin-error,.signin-notice{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:11px;font-size:14px;line-height:1.5;margin:0 0 18px}
+.signin-error{background:#fdeeea;border:1px solid #f3c7bb;color:#9b2c16}
+.signin-notice{background:#fbf3df;border:1px solid #efd9a6;color:#73531a}
+.signin-error svg,.signin-notice svg{flex-shrink:0;margin-top:2px}
+.signin-submit{width:100%;height:54px;margin-top:6px;border:0;border-radius:12px;background:linear-gradient(180deg,#125a26,#0b4a1b);color:#fff;font:600 16px Poppins,sans-serif;display:flex;align-items:center;justify-content:center;gap:10px;cursor:pointer;box-shadow:0 10px 24px #0b4a1b40,inset 0 1px 0 #ffffff26;transition:transform .12s,box-shadow .15s,filter .15s}
+.signin-submit:hover:not(:disabled){filter:brightness(1.08);box-shadow:0 14px 30px #0b4a1b4d}
+.signin-submit:active:not(:disabled){transform:translateY(1px)}
+.signin-submit:focus-visible,.signin-secondary:focus-visible{outline:3px solid #0b4a1b55;outline-offset:3px}
+.signin-submit:disabled{opacity:.5;cursor:not-allowed;box-shadow:none}
+.signin-secondary{width:100%;height:48px;margin-top:10px;border:1.5px solid #e2d6c3;border-radius:12px;background:#fff;font:600 15px 'DM Sans',sans-serif;color:#3d3a33;cursor:pointer}
+.signin-secondary:hover{border-color:#c9b89e}
+.signin-help{margin:22px 0 0;font-size:13.5px;color:#7a7365;line-height:1.6;text-align:center}
+.signin-help b{color:#3d3a33;font-weight:600}
+.signin-moved h1{font-size:28px;letter-spacing:-.6px}
+.signin-moved-icon{width:60px;height:60px;border-radius:16px;background:#e8efd8;color:#0b4a1b;display:grid;place-items:center;margin-bottom:22px}
+.signin-moved p{color:#5c574c;font-size:15.5px;line-height:1.7;margin:12px 0 28px}
+.signin-moved b{color:#173320;font-weight:600}
+.signin-secure{position:absolute;bottom:26px;left:0;right:0;display:flex;align-items:center;justify-content:center;gap:8px;font-size:12.5px;color:#8a8172;margin:0}
+.signin-secure svg{color:#0b4a1b}
+
+@media (max-width:1180px){.signin{grid-template-columns:1fr minmax(440px,1fr)}.signin-baskets .small{display:none}}
+@media (max-height:820px) and (min-width:861px){.signin-story{margin-top:40px}.signin-baskets{width:260px;bottom:40px}.signin-baskets .small{display:none}}
+@media (max-width:860px){
+  .signin{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+  .signin-brand{padding:22px 22px 26px}
+  .signin-brand:after,.signin-story>small,.signin-story p,.signin-story ul,.signin-baskets,.signin-brand footer{display:none}
+  .signin-mark span{width:48px;height:48px}.signin-mark img{height:35px}.signin-mark b{font-size:16px}
+  .signin-story{margin-top:20px}
+  .signin-story h2{font-size:30px;letter-spacing:-.8px;margin:0}
+  .signin-panel{justify-content:flex-start;padding:30px 20px 76px}
+  .signin-card h1{font-size:30px}
+}

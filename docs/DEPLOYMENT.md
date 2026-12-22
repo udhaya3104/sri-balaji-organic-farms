@@ -34,7 +34,8 @@ Backend (runtime variables only; values are kept in Coolify, never in the reposi
 | Variable | Value |
 |---|---|
 | `DATABASE_URL` | Coolify's internal URL for `saibalaji-postgres` |
-| `ADMIN_PASSWORD` | Owner sign-in password (12+ characters) |
+| `ADMIN_MOBILE` | Owner's mobile number. Used once, on the first start, with `ADMIN_PASSWORD` |
+| `ADMIN_PASSWORD` | First-start owner password (8+ characters). Remove it once the owner can sign in: the password is then managed in Team members. To recover a lost owner password, set a new one with `ADMIN_RESET=true`, redeploy, sign in, then remove both |
 | `FRONTEND_ORIGIN` | `https://saibalaji.socialmm.in` |
 | `CLIENT_IP_HEADER` | `cf-connecting-ip` |
 | `DEMO_MODE` / `API_ONLY` / `COOKIE_SECURE` | `false` / `true` / `true` (also defaulted in the image) |

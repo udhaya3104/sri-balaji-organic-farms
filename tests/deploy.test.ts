@@ -6,6 +6,7 @@ import {Store} from '../backend/db.ts';
 import {seed} from '../backend/seed.ts';
 import {placeholders} from '../backend/pg-sync.ts';
 import {dump,pack,unpack,restore,verifyRestore,runBackup,backupHistory} from '../backend/backup.ts';
+import {setPassword,ensureOwnerLogin} from '../backend/auth.ts';
 process.env.NODE_ENV='test';
 const {createApp}=await import('../backend/server.ts');
 
@@ -18,8 +19,9 @@ test('SQL placeholders become numbered parameters outside quoted text',()=>{
 
 test('Split web and API domains: CORS allow-list, CSRF origin check, API-only headers, health and proxy client IP',async()=>{
   const store=new Store(':memory:');seed(store);
+  store.update('users','owner',{phone:'9876543210'});setPassword(store,'owner','correct horse battery');
   const web='https://saibalaji.example.test';
-  const app=createApp(store,{origins:[web],apiOnly:true,ipHeader:'cf-connecting-ip',demo:false,password:'correct horse battery'});
+  const app=createApp(store,{origins:[web],apiOnly:true,ipHeader:'cf-connecting-ip',demo:false});
   const server=app.listen(0,'127.0.0.1');await new Promise<void>(r=>server.once('listening',()=>r()));
   const base=`http://127.0.0.1:${(server.address() as any).port}`;
   try{
@@ -33,7 +35,7 @@ test('Split web and API domains: CORS allow-list, CSRF origin check, API-only he
     const evil=await fetch(base+'/api/bootstrap',{headers:{Origin:'https://evil.example'}});
     assert.equal(evil.headers.get('access-control-allow-origin'),null);assert.equal(evil.status,401);
     // Sign in from the web origin, then the cookie and CSRF token work cross-subdomain.
-    const login=await fetch(base+'/api/login',{method:'POST',headers:{Origin:web,'Content-Type':'application/json'},body:JSON.stringify({password:'correct horse battery'})});
+    const login=await fetch(base+'/api/login',{method:'POST',headers:{Origin:web,'Content-Type':'application/json'},body:JSON.stringify({login:'9876543210',password:'correct horse battery'})});
     assert.equal(login.status,200);assert.equal(login.headers.get('access-control-allow-origin'),web);
     const cookie=login.headers.get('set-cookie')!.split(';')[0],{csrf}=await login.json() as any;
     const ok=await fetch(base+'/api/commands',{method:'POST',headers:{Origin:web,Cookie:cookie,'Content-Type':'application/json','X-CSRF-Token':csrf,'Idempotency-Key':randomUUID()},body:JSON.stringify({action:'customer',payload:{name:'Split Domain Customer',person:'Test Contact',phone:'0000000777',area:'Anna Nagar',consent:true,creditLimit:10000000}})});
@@ -43,7 +45,7 @@ test('Split web and API domains: CORS allow-list, CSRF origin check, API-only he
     assert.equal((await fetch(base+'/')).status,404);
     assert.match(await (await fetch(base+'/print.js')).text(),/print-invoice/);
     // Login attempts are counted per visitor address from the proxy header, not per proxy.
-    const attempt=(ip:string)=>fetch(base+'/api/login',{method:'POST',headers:{'Content-Type':'application/json','CF-Connecting-IP':ip},body:JSON.stringify({password:'wrong'})});
+    let n=0;const attempt=(ip:string)=>fetch(base+'/api/login',{method:'POST',headers:{'Content-Type':'application/json','CF-Connecting-IP':ip},body:JSON.stringify({login:'90000000'+String(10+n++),password:'wrong password'})});
     for(let i=0;i<10;i++)assert.equal((await attempt('203.0.113.9')).status,401);
     assert.equal((await attempt('203.0.113.9')).status,429);
     assert.equal((await attempt('198.51.100.4')).status,401);
@@ -113,8 +115,10 @@ test('Restore endpoint needs the token and loads a backup only into a fresh data
   const file=pack(dump(source));source.close();
   const {initialize}=await import('../backend/import-client.ts');
   const fresh=new Store(':memory:');initialize(fresh);
+  // The first start already gave the owner a password; restore still treats the database as fresh.
+  assert.equal(ensureOwnerLogin(fresh,{phone:'9876543210',password:'first start password'}),'created');
   const token='r'.repeat(40);
-  const server=createApp(fresh,{demo:false,password:'correct horse battery',restoreToken:token}).listen(0,'127.0.0.1');
+  const server=createApp(fresh,{demo:false,restoreToken:token}).listen(0,'127.0.0.1');
   await new Promise<void>(r=>server.once('listening',()=>r()));
   const base=`http://127.0.0.1:${(server.address() as any).port}`;
   const send=(auth:string,body:Uint8Array=file)=>fetch(base+'/api/system/restore',{method:'POST',headers:{Authorization:'Bearer '+auth,'Content-Type':'application/gzip'},body:body as BodyInit});

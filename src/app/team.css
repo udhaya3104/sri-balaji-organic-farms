@@ -1,0 +1,15 @@
+/* Team member form */
+.team-role-help{margin:-8px 0 18px;padding:10px 12px;border-radius:8px;background:#f6f1e7;border:1px solid #ece0cc;font-size:12px;line-height:1.7;color:#6f6152}
+.team-role-help b{color:#4b3a2b;font-weight:600}
+.team-password>span:last-child{display:flex;align-items:center;gap:6px;border:1px solid #e8d9c7;background:#fffefa;border-radius:7px;padding-right:5px;transition:border-color .15s,box-shadow .15s}
+.team-password>span:last-child:focus-within{border-color:#c7a476;box-shadow:0 0 0 3px #f8eddc}
+.field.team-password input{border:0;box-shadow:none;background:transparent;flex:1;min-width:0}
+.team-more{border:1px solid #ece0cc;border-radius:9px;background:#fffaf2;margin:4px 0 6px}
+.team-more>summary{cursor:pointer;list-style:none;padding:13px 14px;font-size:13px;font-weight:600;color:#6f5640;display:flex;align-items:center;gap:10px}
+.team-more>summary::-webkit-details-marker{display:none}
+.team-more>summary:before{content:'+';display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#efe3cf;color:#8a6a46;font-size:14px;flex-shrink:0}
+.team-more[open]>summary:before{content:'−'}
+.team-more>summary small{font-size:11px;font-weight:400;color:#a08a72}
+.team-more[open]{padding-bottom:4px}
+.team-more>:not(summary){margin-left:14px;margin-right:14px}
+.team-signin{white-space:nowrap}

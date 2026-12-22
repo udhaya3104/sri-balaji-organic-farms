@@ -55,3 +55,5 @@ CREATE TABLE IF NOT EXISTS stock_files(id TEXT PRIMARY KEY, name TEXT NOT NULL, 
 CREATE UNIQUE INDEX IF NOT EXISTS subscription_run ON orders(json_extract(data,'$.subscriptionRun')) WHERE json_extract(data,'$.subscriptionRun') IS NOT NULL;
 INSERT OR IGNORE INTO migrations VALUES(3,datetime('now'));
 CREATE TABLE IF NOT EXISTS backup_runs(id TEXT PRIMARY KEY, data TEXT NOT NULL CHECK(json_valid(data)));
+-- Sign-in passwords (scrypt hashes) live apart from user records, which reach the browser and the activity log.
+CREATE TABLE IF NOT EXISTS credentials(id TEXT PRIMARY KEY REFERENCES users(id), hash TEXT NOT NULL, updated_at TEXT NOT NULL);

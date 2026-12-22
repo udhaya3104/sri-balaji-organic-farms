@@ -37,16 +37,16 @@ Every minute the local process checks reorder rules: consent, customer pause, da
 
 ## Access boundary
 
-Random HttpOnly SameSite sessions, CSRF and origin checks, read/write role enforcement and authorized exports are implemented. Demo switching is explicit and disabled in password mode. Password mode requires a private environment password of 12+ characters, compares with scrypt/constant-time verification, and limits login attempts.
+Random HttpOnly SameSite sessions, CSRF and origin checks, read/write role enforcement and authorized exports are implemented. Everyone signs in with a mobile number (or email) and a password the owner sets; passwords are salted scrypt hashes in their own table. One login works on one device at a time. Demo switching is explicit and disabled when `DEMO_MODE=false`. See [security-checklist.md](security-checklist.md).
 
-This is one business per installation. There is no tenant system, SSO, MFA, per-staff production credential enrollment or custom per-user permission overrides. Demo mode must not be publicly exposed. Production security readiness is not claimed.
+This is one business per installation. There is no tenant system, SSO, MFA, OTP or custom per-user permission overrides. Demo mode must not be publicly exposed. Production security readiness is not claimed.
 
 ## API
 
 | Endpoint | Purpose |
 |---|---|
 | GET `/api/bootstrap` | Session, actor, permitted modules and available demo users |
-| POST `/api/login`, `/api/logout` | Local administrator password session |
+| POST `/api/login`, `/api/logout` | Sign in with mobile number or email and password (`force` signs another device out); sign out |
 | POST `/api/demo/switch` | Explicit demo-only role switching |
 | GET `/api/workspace?page=&from=&to=` | Authorized records, balances and filtered metrics/reports |
 | POST `/api/commands` | Validated, authorized, atomic business operation |

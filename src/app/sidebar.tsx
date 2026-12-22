@@ -1,5 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {ChevronDown, X, ClipboardList, ReceiptText, Package} from 'lucide-react';
+import {ChevronDown, X, ClipboardList, ReceiptText, Package, LogOut} from 'lucide-react';
 import {navigation, type resolveRoute} from './navigation';
 import {initials, type RecordData} from './types';
 
@@ -17,9 +17,10 @@ type SidebarProps = {
   close: () => void;
   navigate: (target:string) => void;
   switchUser: (id:string) => void;
+  signOut: () => void;
 };
 
-export function Sidebar({route, name, boot, open, close, navigate, switchUser}: SidebarProps) {
+export function Sidebar({route, name, boot, open, close, navigate, switchUser, signOut}: SidebarProps) {
   const {group, active} = route;
   const parent = group.direct ? null : group.title;
   const [expanded, setExpanded] = useState(parent);
@@ -111,6 +112,7 @@ export function Sidebar({route, name, boot, open, close, navigate, switchUser}: 
           <select aria-label="Mobile demo role" value={user.id} onChange={e=>switchUser(e.target.value)}>
             {boot.users.map(u=><option key={u.id} value={u.id}>{u.name} · {u.role}</option>)}
           </select></>}
+        {!boot?.demo && <button className="nav-signout" aria-label="Sign out" title="Sign out" onClick={signOut}><LogOut size={18}/></button>}
       </div>}
     </aside>
     {open && <div className="mobile-menu-shade" aria-hidden onClick={close}/>}

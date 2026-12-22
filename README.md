@@ -23,7 +23,7 @@ Read the [delivery status](docs/DELIVERY.md), [architecture](docs/ARCHITECTURE.m
 
 ## Database and recovery
 
-The server defaults to `data/client.sqlite`. An empty workspace starts without operational fixtures. The local role switch is separate from data initialization. Use only on a trusted loopback interface. Set `DEMO_MODE=false` and a private `ADMIN_PASSWORD` for password login.
+The server defaults to `data/client.sqlite`. An empty workspace starts without operational fixtures. The local role switch is separate from data initialization. Use only on a trusted loopback interface. Set `DEMO_MODE=false`, `ADMIN_MOBILE` and `ADMIN_PASSWORD` to require sign-in; the owner then adds team members with their own mobile numbers and passwords.
 
 See the [client migration and recovery guide](docs/CLIENT-MIGRATION.md) before importing. With the original workbooks available, run `npm run db:client` once. The import targets the local client file explicitly. Never put customer exports or databases in public or source control. Use `npm run db:backup` for a standalone SQLite backup. Seed and reset are for separate disposable databases only.
 
@@ -37,7 +37,7 @@ See `.env.example`. Environment variables are not automatically loaded from `.en
 | HOST | 127.0.0.1 | Local bind; Docker sets 0.0.0.0 |
 | DATABASE_PATH | data/client.sqlite | Database file |
 | DEMO_MODE | true | Explicit role switching and local automatic session |
-| ADMIN_PASSWORD | none | Private 12+ character value required when demo mode is false |
+| ADMIN_MOBILE / ADMIN_PASSWORD | none | Owner's sign-in, set on the first start when demo mode is false (8+ character password) |
 | COOKIE_SECURE | false | Use true behind verified HTTPS |
 | NODE_ENV | development | production serves compiled dist |
 

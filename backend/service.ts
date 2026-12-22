@@ -2,6 +2,7 @@ import {consume,restore,finishSale,writeMove,inventoryDoc,inventorySnapshot,loca
 import {projectLots,roundQty,total} from '../src/app/stock-model.ts';
 import {saveVariant,checkLocation,inventoryUnit} from './catalogue.ts';
 import {Store,DomainError,requireThat,integer,text,today,addDays,type Row,tables} from './db.ts';
+import {mobile,email,checkPassword,setPassword,endSessions,canSignIn} from './auth.ts';
 
 export const modules=['dashboard','customers','orders','deliveries','inventory','purchases','suppliers','payments','expenses','follow-ups','whatsapp','campaigns','automations','reports','staff','settings'];
 
@@ -83,7 +84,9 @@ export class Business {
   requireThat(this.all('order_items').filter(i=>i.orderId===line.orderId).every(i=>scope(actor,i.warehouseId)),'Return access denied',403);
  }
  }
- const cached=this.store.db.prepare('SELECT * FROM idempotency WHERE id=?').get(key) as any;if(cached){requireThat(cached.actor===actor.id&&cached.action===action&&cached.request===JSON.stringify(p),'Idempotency key was already used with a different request',409);return JSON.parse(cached.response)}const beforeTables:Record<string,string>={inventoryDoc:'stock_docs',customer:'customers',supplier:'suppliers',product:'products',warehouse:'warehouses',driver:'drivers',staff:'users',confirmOrder:'orders',cancelOrder:'orders',reviseOrder:'orders',dispatch:'trips',completeStop:'stops',closeTrip:'trips',reversePayment:'payments',reconcile:'cash',taskUpdate:'tasks',campaignRun:'campaigns',campaignPause:'campaigns',approveCredit:'returns'};const before=p.id&&beforeTables[action]?this.get(beforeTables[action],p.id):action==='settings'||action==='automation'?this.settings():null;const result=this.execute(actor,action,p);this.audit(actor,action,result,before);this.store.db.prepare('INSERT INTO idempotency VALUES(?,?,?,?,?)').run(key,actor.id,action,JSON.stringify(p),JSON.stringify(result));return result})}
+ // A replay check needs the request, but never the password in it.
+ const request=JSON.stringify(p?.password?{...p,password:'[hidden]'}:p);
+ const cached=this.store.db.prepare('SELECT * FROM idempotency WHERE id=?').get(key) as any;if(cached){requireThat(cached.actor===actor.id&&cached.action===action&&cached.request===request,'Idempotency key was already used with a different request',409);return JSON.parse(cached.response)}const beforeTables:Record<string,string>={inventoryDoc:'stock_docs',customer:'customers',supplier:'suppliers',product:'products',warehouse:'warehouses',driver:'drivers',staff:'users',confirmOrder:'orders',cancelOrder:'orders',reviseOrder:'orders',dispatch:'trips',completeStop:'stops',closeTrip:'trips',reversePayment:'payments',reconcile:'cash',taskUpdate:'tasks',campaignRun:'campaigns',campaignPause:'campaigns',approveCredit:'returns'};const before=p.id&&beforeTables[action]?this.get(beforeTables[action],p.id):action==='settings'||action==='automation'?this.settings():null;const result=this.execute(actor,action,p);this.audit(actor,action,result,before);this.store.db.prepare('INSERT INTO idempotency VALUES(?,?,?,?,?)').run(key,actor.id,action,request,JSON.stringify(result));return result})}
 
  execute(actor:Row,action:string,p:any):Row {
 
@@ -286,7 +289,16 @@ export class Business {
  if(action==='staff'){
 
   requireThat(actor.role==='Owner','Only owner can manage staff',403);requireThat(Object.hasOwn(roles,p.role),'Unknown role');const before=p.id?this.get('users',p.id):null;const active=p.active!==false;if(before?.role==='Owner'&&(!active||p.role!=='Owner'))requireThat(this.all('users').some(x=>x.id!==before.id&&x.role==='Owner'&&x.active),'Cannot remove the last active owner');if(p.role==='Franchise Admin')requireThat(this.get('warehouses',p.warehouseId).kind==='Franchise','Choose an authorized franchise');
- const data={...(before&&(before.role!==p.role||before.warehouseId!==p.warehouseId)?{views:{}}:{}),warehouseId:p.role==='Franchise Admin'?p.warehouseId:null,name:text(p.name,'Staff name',120),role:p.role,active,email:String(p.email||''),department:String(p.department||'Operations')};return p.id?this.update('users',p.id,data):this.add('users',data);
+ // Team members sign in with their mobile number (or email) and the password the owner sets.
+ const phone=mobile(p.phone),mail=email(p.email),password=p.password?checkPassword(p.password):'';
+ if(phone)requireThat(!this.all('users').some(u=>u.id!==before?.id&&u.phone===phone),'This mobile number is already used by another team member');
+ if(mail)requireThat(!this.all('users').some(u=>u.id!==before?.id&&String(u.email||'').toLowerCase()===mail),'This email is already used by another team member');
+ if(password)requireThat(phone||mail,'Add a mobile number so they can sign in');
+ const data={...(before&&(before.role!==p.role||before.warehouseId!==p.warehouseId)?{views:{}}:{}),warehouseId:p.role==='Franchise Admin'?p.warehouseId:null,name:text(p.name,'Staff name',120),role:p.role,active,phone,email:mail,department:String(p.department||'Operations')};
+ const saved=p.id?this.update('users',p.id,data):this.add('users',data);
+ if(password){setPassword(this.store,saved.id,password);if(saved.id!==actor.id)endSessions(this.store,saved.id,'password')}
+ if(!active)endSessions(this.store,saved.id,'inactive');
+ return saved;
 
  }
 
@@ -324,6 +336,8 @@ export class Business {
   // Read dependencies are explicit. Financial postings remain restricted to finance roles.
 
   for(const [table,module] of Object.entries(map)){const dependency=['products','warehouses'].includes(table)&&(view('orders')||view('purchases')||view('deliveries'));const contact=table==='customers'&&(view('orders')||view('whatsapp')||view('deliveries')||view('follow-ups')||view('payments'));data[table]=view(module)||dependency||contact||(table==='invoices'&&view('orders'))||(view('reports')&&['customers','orders','order_items','invoices','payments','expenses','allocations','suppliers','bills','trips','stops','products','warehouses'].includes(table))?this.all(table):[]}
+  // The team list shows who can sign in; the password hashes themselves never leave the server.
+  if(data.users.length){const ready=canSignIn(this.store);data.users=data.users.map((u:Row)=>({...u,signIn:ready.has(u.id)}))}
 
   // Compute the snapshot from one ledger read, independent of catalogue size.
   const inventoryMoves=this.all('movements'),orderItems=new Map(this.all('order_items').map(i=>[i.id,i]));

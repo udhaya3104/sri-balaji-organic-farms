@@ -26,6 +26,9 @@ export class Store {
    db.exec('PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;');
    db.exec(readFileSync(new URL('./schema.sql',import.meta.url),'utf8'));
    if(!db.prepare('PRAGMA table_info(stock_files)').all().some((c:any)=>c.name==='location'))db.exec('ALTER TABLE stock_files ADD COLUMN location TEXT');
+   // Sessions record the device and address, and why a session ended early (moved to another device, password changed).
+   const sessionCols=(db.prepare('PRAGMA table_info(sessions)').all() as any[]).map(c=>c.name);
+   for(const [col,type] of [['device','TEXT'],['ip','TEXT'],['created','INTEGER'],['ended','TEXT']])if(!sessionCols.includes(col))db.exec(`ALTER TABLE sessions ADD COLUMN ${col} ${type}`);
   }
   this.migrateIdentifiers();
  }
