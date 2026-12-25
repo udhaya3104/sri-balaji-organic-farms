@@ -13,7 +13,7 @@ import './app/billing.css';
 import './app/catalogue.css';
 import './app/inventory.css';
 import {Sidebar} from './app/sidebar';
-import {resolveRoute} from './app/navigation';
+import {resolveRoute,purchasePaths} from './app/navigation';
 import {setViewToken} from './app/views';
 import {apiFetch,SIGNED_OUT} from './app/api';
 import {Login} from './app/login';
@@ -22,7 +22,7 @@ function locationState(){
   return {...resolveRoute(window.location.pathname),params:new URLSearchParams(window.location.search)};
 }
 function App(){const [route,setRoute]=useState(locationState),[boot,setBoot]=useState<any>(null),[w,setW]=useState<Workspace|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[auth,setAuth]=useState(false),[authNotice,setAuthNotice]=useState(''),[form,setForm]=useState<FormRequest|null>(null),[detail,setDetail]=useState<{type:string;record:RecordData}|null>(null),[menu,setMenu]=useState(false),[q,setQ]=useState(''),[toast,setToast]=useState<{text:string;error?:boolean}|null>(null),[range,setRange]=useState('month'),[dates,setDates]=useState({from:'',to:''}),[revision,setRevision]=useState(0),[notifications,setNotifications]=useState(false);const searchRef=useRef<HTMLInputElement>(null);const {page,params,item,group}=route;
- const stockPage=page==='inventory'||['reports/inventory','reports/wastage','purchases/returns','masters/rules'].includes(item.path);
+ const stockPage=page==='inventory'||['reports/inventory','reports/wastage','purchases/returns','masters/rules',...purchasePaths].includes(item.path);
  const pos=item.path==='masters/products'||page==='orders'&&params.get('view')!=='history'&&!params.has('status');
  const billing=pos;
  const permitted=!!boot?.permissions.includes(page);
@@ -50,6 +50,9 @@ function App(){const [route,setRoute]=useState(locationState),[boot,setBoot]=use
  async function safeCommand(action:string,payload:Record<string,any>,key?:string){try{return await command(action,payload,key)}catch(e){notify((e as Error).message,true);return {id:'',failed:true,error:(e as Error).message}}}
  async function switchUser(id:string){try{const r=await apiFetch('/api/demo/switch',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':boot.csrf},body:JSON.stringify({userId:id})});const d=await r.json();if(!r.ok)throw Error(d.error);setW(null);setBoot(null);navigate('dashboard');await bootstrap();notify('Demo role switched. API permissions updated.')}catch(e){notify((e as Error).message,true)}}
  function openForm(f:FormRequest){
+   // Purchases has its own screens for orders, bills and supplier payments.
+   const purchase:Record<string,[string,string]>={purchase:['purchases/orders','new=order'],bill:['purchases/bills','new=bill'],supplierPayment:['purchases/payments','new=payment']};
+   if(purchase[f.type]&&!f.record){navigate(...purchase[f.type]);return}
    if(w?.settings.mode==='Client records'&&['receive','stock','transfer'].includes(f.type)){
     navigate('inventory/overview','action='+({receive:'Receipt',stock:'Adjustment',transfer:'Transfer'})[f.type]+(f.itemId?'&line='+f.itemId:''));return;
    }

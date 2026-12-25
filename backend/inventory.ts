@@ -2,6 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {Store,requireThat,integer,text,today,type Row} from './db.ts';
 import {inventoryUnit} from './catalogue.ts';
 import type {Business} from './service.ts';
+import {receivable,refreshOrder,debitNote} from './purchasing.ts';
 import {defaults,projectLots,receiptTotals,roundQty,total,value,type Item} from '../src/app/stock-model.ts';
 import {wholeUnit} from '../src/app/stock-sheet.ts';
 
@@ -126,6 +127,10 @@ function validateHeader(s:Store,a:Row,d:Item){
   requireThat(canCost(a)&&s.get('suppliers',d.supplierId).active!==false,'Select an active supplier');
   d.invoice=text(d.invoice,'Supplier document reference',100);
  }
+ if(d.kind==='Purchase return'){
+  // Drafts saved before this choice existed default to a debit note.
+  if(!['Debit note','Replacement'].includes(d.resolution))d.resolution='Debit note';
+ }
  if(d.kind==='Transfer'){
   const to=s.get('warehouses',d.destination);
   requireThat(to.id!==h.id&&to.active!==false,'Choose two different locations');
@@ -193,17 +198,17 @@ function validateLines(b:Business,d:Item){
   d.lines.forEach((l,i)=>{l.cost=l.qty?Math.round((totals.rows[i].base-totals.rows[i].discount)/l.qty):l.cost;l.impact=value(l.qty,l.cost)});d.impact=total(d.lines,'impact');
  }
 }
-function receivePurchase(b:Business,d:Item,l:Item){
+function receivePurchase(b:Business,a:Row,d:Item,l:Item){
  if(!d.purchaseId)return;
  const po=b.get('purchases',d.purchaseId);
  requireThat(po.supplierId===d.supplierId,'Supplier does not match the purchase order');
+ requireThat(receivable(po),'Purchase order '+po.number+' is '+po.status.toLowerCase()+', not open for receiving');
  const i=b.get('purchase_items',l.itemId);
- requireThat(i.purchaseId===po.id&&i.productId===l.productId&&i.warehouseId===d.warehouseId,'Select a matching purchase order line');
+ requireThat(i.purchaseId===po.id&&!i.removed&&i.productId===l.productId&&i.warehouseId===d.warehouseId,'Select a matching purchase order line');
  requireThat(roundQty(i.received+i.rejected+i.damaged+l.received)<=i.qty,'Receipt exceeds remaining order');
  b.update('purchase_items',i.id,{received:roundQty(i.received+l.qty),rejected:roundQty(i.rejected+l.rejected)});
  b.add('receipts',{purchaseId:po.id,itemId:i.id,stockDocId:d.id,accepted:l.qty,rejected:l.rejected,damaged:0,batch:l.batch,packedOn:l.packedOn,bestBefore:l.bestBefore,date:d.date});
- const done=b.all('purchase_items').filter(i=>i.purchaseId===po.id).every(i=>roundQty(i.received+i.rejected+i.damaged)===i.qty);
- b.update('purchases',po.id,{status:done?'Received':'Partially received'});
+ refreshOrder(b,po.id,a);
 }
 function postLine(b:Business,a:Row,d:Item,l:Item,qty:number,type:string,location=d.warehouseId){
  return writeMove(b.store,a,{productId:l.productId,warehouseId:location,lot:l.lot,batch:l.batch,packedOn:l.packedOn,bestBefore:l.bestBefore,
@@ -215,8 +220,10 @@ function post(b:Business,a:Row,d:Item){
  if(d.kind==='Receipt'){
   requireThat(!s.all('stock_docs').some(x=>x.kind==='Receipt'&&x.status==='Posted'&&x.supplierId===d.supplierId&&x.invoice.toLowerCase()===d.invoice.toLowerCase()),'Supplier invoice already received');
   if(d.makeBill){
-    requireThat(!s.all('bills').some(x=>x.supplierId===d.supplierId&&x.reference.toLowerCase()===d.invoice.toLowerCase()),'Invoice already in payables');
-    d.billId=b.execute(a,'bill',{supplierId:d.supplierId,purchaseId:d.purchaseId,date:d.date,reference:d.invoice,amount:d.totalPaise,due:dateField(d.due)}).id;
+    requireThat(!s.all('bills').some(x=>x.supplierId===d.supplierId&&x.status!=='Void'&&x.reference.toLowerCase()===d.invoice.toLowerCase()),'Invoice already in payables');
+    const bill=b.execute(a,'bill',{supplierId:d.supplierId,purchaseId:d.purchaseId||null,date:d.date,reference:d.invoice,amount:d.totalPaise,due:dateField(d.due)});
+    b.update('bills',bill.id,{stockDocId:d.id});
+    d.billId=bill.id;
   }
  }
  const prior=s.all('movements');
@@ -226,7 +233,7 @@ function post(b:Business,a:Row,d:Item){
    requireThat(!old.some(m=>m.qty!==0),'Opening stock already posted or stock has moved');
    s.update('products',l.productId,{opened:true});
   }else requireThat(!old.some(m=>m.date>d.date&&m.qty),'Later stock activity exists. Use a current entry.');
-  if(d.kind==='Receipt')receivePurchase(b,d,l);
+  if(d.kind==='Receipt')receivePurchase(b,a,d,l);
   if(l.delta){
    const type=({Opening:'Opening balance',Receipt:'Purchase receipt',Wastage:'Wastage',Adjustment:l.delta>0?'Positive Adjustment':'Negative Adjustment'})[d.kind]||d.kind;
    postLine(b,a,d,l,l.delta,type);
@@ -238,6 +245,8 @@ function post(b:Business,a:Row,d:Item){
   b.add('expenses',{category:'Inventory wastage',amount:-d.impact,stockDocId:d.id,date:d.date,notes:d.number+' · '+d.reason});
  }
  if(d.kind==='Purchase return')requireThat(!s.all('stock_docs').some(x=>x.kind===d.kind&&x.invoice.toLowerCase()===d.invoice.toLowerCase()&&x.supplierId===d.supplierId&&x.status==='Posted'&&x.id!==d.id),'Return already posted');
+ // Unless the supplier replaces the goods, the return reduces what we owe them.
+ if(d.kind==='Purchase return'&&d.resolution!=='Replacement')d.debitNoteId=debitNote(b,a,d)?.id||null;
  d.approvedBy=a.name;d.approvedOn=today();stamp(d,a,'Posted');
 }
 export function inventoryDoc(b:Business,a:Row,p:any):Row{

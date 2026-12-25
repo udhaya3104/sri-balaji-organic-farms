@@ -19,7 +19,7 @@ The existing React/Vite/Express stack is retained. The new entry is `src/app.tsx
 - Pre-fulfillment revision cancels/credits the original and creates a linked replacement atomically. Allocated original payments must first be reconciled.
 - Only accepted goods receipts increase stock. Rejected/damaged quantities are separate. Approved supplier invoices create payables independently of receipts.
 - Customer receipts allocate oldest invoices first or remain advances. Multiple allocations are supported; the UI allocates advances one invoice at a time. Reversal retains receipts while excluding allocations from balance queries.
-- Supplier payments allocate to approved bills and never move stock.
+- Supplier payments allocate to bills (oldest due first, or chosen amounts) or stay as advances, and never move stock. Supplier credit (advances, debit notes from purchase returns) is applied to the next bill. Reversal keeps the payment and voids its allocations. Purchase orders move Draft → Ordered → Partially received → Received, or Cancelled / Closed short; see `docs/PURCHASING.md`.
 - Driver cash remains pending until exact office verification posts one customer receipt. Differences are blocked for investigation.
 - Damaged returns are quarantined, not saleable. Separate credit approval cannot exceed the unallocated invoice balance.
 

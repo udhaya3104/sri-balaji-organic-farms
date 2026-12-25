@@ -40,9 +40,12 @@ export const navigation: Group[] = [
   ]},
   {title:'Purchases', icon:ShoppingBag, items:[
     {path:'purchases/orders', title:'Purchase Orders', page:'purchases', create:'purchase'},
-    {path:'purchases/receipts', title:'Purchase Receipts', page:'purchases', create:'receive'},
-    {path:'purchases/suppliers', title:'Suppliers', page:'suppliers', create:'supplier'},
+    {path:'purchases/receipts', title:'Goods Receipts', page:'purchases', create:'receive'},
+    {path:'purchases/bills', title:'Supplier Bills', page:'purchases', create:'bill'},
+    {path:'purchases/payments', title:'Supplier Payments', page:'purchases', create:'supplierPayment'},
     {path:'purchases/returns',title:'Purchase Returns',page:'purchases'},
+    {path:'purchases/history', title:'Purchase History', page:'purchases'},
+    {path:'purchases/suppliers', title:'Suppliers', page:'suppliers', create:'supplier'},
   ]},
   {title:'Customers', icon:Contact, items:[
     {path:'customers/all', title:'All Customers', page:'customers', create:'customer'},
@@ -87,10 +90,10 @@ export const navigation: Group[] = [
     planned('reports/orders','Order Reports','reports'),
     {path:'reports/products', title:'Product Reports', page:'reports', tab:'Products'},
     {path:'reports/inventory',title:'Inventory Reports',page:'reports'},
-    planned('reports/purchases','Purchase Reports','reports'),
+    {path:'reports/purchases', title:'Purchase Reports', page:'reports'},
     {path:'reports/wastage',title:'Wastage Reports',page:'reports'},
     {path:'reports/customers', title:'Customer Reports', page:'reports', tab:'Customers'},
-    planned('reports/suppliers','Supplier Reports','reports'),
+    {path:'reports/suppliers', title:'Supplier Reports', page:'reports'},
     planned('reports/subscriptions','Subscription Reports','reports'),
     planned('reports/franchises','Franchise Reports','reports'),
     {path:'reports/financial', title:'Financial Reports', page:'reports', tab:'Aging'},
@@ -131,6 +134,9 @@ export const deliveries: Destination = {
   path:'pos/orders/deliveries', title:'Deliveries', page:'deliveries', create:'trip',
 };
 export const destinations = navigation.flatMap(group => group.items);
+// Served by the Purchases workspace (src/app/purchasing.tsx).
+export const purchasePaths = ['purchases/orders','purchases/receipts','purchases/bills','purchases/payments','purchases/history',
+  'purchases/suppliers','reports/purchases','reports/suppliers','finance/payables'];
 const byPath = new Map([...destinations, deliveries].map(item => [item.path, item]));
 const aliases: Record<WorkspaceKey, string> = {
   dashboard:'dashboard', orders:'pos/orders', deliveries:deliveries.path,

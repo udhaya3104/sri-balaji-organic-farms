@@ -1,6 +1,6 @@
 # Security checklist
 
-Last reviewed: 22 Dec 2026. Update this file whenever a security rule is added or changed.
+Last reviewed: 25 Dec 2026. Update this file whenever a security rule is added or changed.
 
 ## In place
 
@@ -15,7 +15,8 @@ Last reviewed: 22 Dec 2026. Update this file whenever a security rule is added o
 | Brute force | Login: 10 attempts per minute per IP, and 8 wrong passwords for one login (however the number is typed) lock it for 15 minutes. All requests: 400 per minute per IP. In production the visitor's IP comes from Cloudflare's `CF-Connecting-IP` (`CLIENT_IP_HEADER`), and static files are served by nginx, so they are not counted. | `backend/server.ts` (`clientIp`) |
 | Roles | Each command maps to a module, and the role must have write access to it. The workspace snapshot only contains modules the role may view. | `backend/service.ts` (`roles`, `actionModule`, `command`, `snapshot`) |
 | Franchise boundary | A Franchise Admin only sees and changes its own location: customers, orders, invoices and stock. | `backend/service.ts` (`command`), `backend/inventory.ts` (`inventorySnapshot`, `scope`) |
-| Cost privacy | Costs, stock values and supplier receipts are removed from the data sent to roles without cost access. | `backend/inventory.ts` (`inventorySnapshot`) |
+| Purchase money | Only the owner can void a supplier bill (and only with no payment applied) or reverse a supplier payment; reversals keep the record. Debit notes follow their purchase return and cannot be reversed by hand. Supplier invoice numbers and payment references are checked for duplicates. Purchase Manager writes orders, receipts and bills; Accountant writes supplier payments. | `backend/purchasing.ts` (`voidBill`, `reverseSupplierPayment`, `supplierBill`, `paySupplier`), `backend/service.ts` (`roles`, `actionModule`) |
+| Cost privacy | Costs, stock values and supplier receipts are removed from the data sent to roles without cost access. Supplier bills and payments are sent only to roles that may view purchases or suppliers. | `backend/inventory.ts` (`inventorySnapshot`), `backend/service.ts` (`snapshot`) |
 | Stock and audit history | Stock movements and audit entries cannot be edited or deleted. Database triggers enforce this. Finalized invoice amounts and lines are also locked. | `backend/schema.sql` |
 | Replays | Every command needs an idempotency key. A repeated key returns the first result. The same key with a different request is refused. | `backend/service.ts` (`command`) |
 | Input checks | Commands validate amounts, dates, quantities and references. Draft stock documents keep text only (max 200–500 characters) and at most 300 lines. | `backend/service.ts`, `backend/inventory.ts` (`draftField`) |

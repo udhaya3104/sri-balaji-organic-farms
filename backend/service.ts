@@ -2,6 +2,7 @@ import {consume,restore,finishSale,writeMove,inventoryDoc,inventorySnapshot,loca
 import {projectLots,roundQty,total} from '../src/app/stock-model.ts';
 import {saveVariant,checkLocation,inventoryUnit} from './catalogue.ts';
 import {Store,DomainError,requireThat,integer,text,today,addDays,type Row,tables} from './db.ts';
+import {purchaseOrder,supplierBill,voidBill,paySupplier,applyCredit,reverseSupplierPayment,billBalance,purchasingSnapshot,nextNumber,receivable,refreshOrder} from './purchasing.ts';
 import {mobile,email,checkPassword,setPassword,endSessions,canSignIn} from './auth.ts';
 
 export const modules=['dashboard','customers','orders','deliveries','inventory','purchases','suppliers','payments','expenses','follow-ups','whatsapp','campaigns','automations','reports','staff','settings'];
@@ -27,7 +28,7 @@ export const roles:Record<string,{view:string[];write:string[]}>={
 
 };
 
-const actionModule:Record<string,string>={subscriptionOrder:'orders',inventoryDoc:'inventory',inventoryRules:'settings',product:'settings',warehouse:'settings',driver:'deliveries',reviseOrder:'orders',customer:'customers',customerArchive:'customers',order:'orders',confirmOrder:'orders',cancelOrder:'orders',purchase:'purchases',receive:'purchases',bill:'purchases',supplier:'suppliers',supplierPayment:'payments',stock:'inventory',transfer:'inventory',trip:'deliveries',dispatch:'deliveries',completeStop:'deliveries',closeTrip:'deliveries',payment:'payments',allocate:'payments',reversePayment:'payments',reconcile:'payments',expense:'expenses',task:'follow-ups',taskUpdate:'follow-ups',generateFollowups:'follow-ups',message:'whatsapp',simulateMessage:'whatsapp',campaign:'campaigns',campaignRun:'campaigns',campaignPause:'campaigns',automation:'automations',settings:'settings',staff:'staff',return:'inventory',approveCredit:'payments'};
+const actionModule:Record<string,string>={subscriptionOrder:'orders',inventoryDoc:'inventory',inventoryRules:'settings',product:'settings',warehouse:'settings',driver:'deliveries',reviseOrder:'orders',customer:'customers',customerArchive:'customers',order:'orders',confirmOrder:'orders',cancelOrder:'orders',purchase:'purchases',purchaseOrder:'purchases',receive:'purchases',bill:'purchases',voidBill:'purchases',paySupplier:'payments',applyCredit:'payments',reverseSupplierPayment:'payments',supplier:'suppliers',supplierPayment:'payments',stock:'inventory',transfer:'inventory',trip:'deliveries',dispatch:'deliveries',completeStop:'deliveries',closeTrip:'deliveries',payment:'payments',allocate:'payments',reversePayment:'payments',reconcile:'payments',expense:'expenses',task:'follow-ups',taskUpdate:'follow-ups',generateFollowups:'follow-ups',message:'whatsapp',simulateMessage:'whatsapp',campaign:'campaigns',campaignRun:'campaigns',campaignPause:'campaigns',automation:'automations',settings:'settings',staff:'staff',return:'inventory',approveCredit:'payments'};
 
 export function can(user:Row,module:string,write=false){return user.active!==false&&!!roles[user.role]?.[write?'write':'view'].includes(module)}
 
@@ -62,7 +63,7 @@ export class Business {
 
  invoiceBalance(i:Row){return i.amount-(i.credit||0)-this.invoicePaid(i.id)}
 
- supplierBalance(b:Row){return b.amount-this.all('supplier_allocations').filter(x=>x.billId===b.id).reduce((a,x)=>a+x.amount,0)}
+ supplierBalance(b:Row){return billBalance(this,b)}
 
  exposure(customerId:string){return this.all('invoices').filter(i=>i.customerId===customerId).reduce((a,i)=>a+this.invoiceBalance(i),0)}
 
@@ -86,7 +87,7 @@ export class Business {
  }
  // A replay check needs the request, but never the password in it.
  const request=JSON.stringify(p?.password?{...p,password:'[hidden]'}:p);
- const cached=this.store.db.prepare('SELECT * FROM idempotency WHERE id=?').get(key) as any;if(cached){requireThat(cached.actor===actor.id&&cached.action===action&&cached.request===request,'Idempotency key was already used with a different request',409);return JSON.parse(cached.response)}const beforeTables:Record<string,string>={inventoryDoc:'stock_docs',customer:'customers',supplier:'suppliers',product:'products',warehouse:'warehouses',driver:'drivers',staff:'users',confirmOrder:'orders',cancelOrder:'orders',reviseOrder:'orders',dispatch:'trips',completeStop:'stops',closeTrip:'trips',reversePayment:'payments',reconcile:'cash',taskUpdate:'tasks',campaignRun:'campaigns',campaignPause:'campaigns',approveCredit:'returns'};const before=p.id&&beforeTables[action]?this.get(beforeTables[action],p.id):action==='settings'||action==='automation'?this.settings():null;const result=this.execute(actor,action,p);this.audit(actor,action,result,before);this.store.db.prepare('INSERT INTO idempotency VALUES(?,?,?,?,?)').run(key,actor.id,action,request,JSON.stringify(result));return result})}
+ const cached=this.store.db.prepare('SELECT * FROM idempotency WHERE id=?').get(key) as any;if(cached){requireThat(cached.actor===actor.id&&cached.action===action&&cached.request===request,'Idempotency key was already used with a different request',409);return JSON.parse(cached.response)}const beforeTables:Record<string,string>={inventoryDoc:'stock_docs',purchaseOrder:'purchases',voidBill:'bills',reverseSupplierPayment:'supplier_payments',customer:'customers',supplier:'suppliers',product:'products',warehouse:'warehouses',driver:'drivers',staff:'users',confirmOrder:'orders',cancelOrder:'orders',reviseOrder:'orders',dispatch:'trips',completeStop:'stops',closeTrip:'trips',reversePayment:'payments',reconcile:'cash',taskUpdate:'tasks',campaignRun:'campaigns',campaignPause:'campaigns',approveCredit:'returns'};const before=p.id&&beforeTables[action]?this.get(beforeTables[action],p.id):action==='settings'||action==='automation'?this.settings():null;const result=this.execute(actor,action,p);this.audit(actor,action,result,before);this.store.db.prepare('INSERT INTO idempotency VALUES(?,?,?,?,?)').run(key,actor.id,action,request,JSON.stringify(result));return result})}
 
  execute(actor:Row,action:string,p:any):Row {
 
@@ -198,25 +199,26 @@ export class Business {
 
  if(action==='purchase'){
 
-  this.get('suppliers',p.supplierId);requireThat(Array.isArray(p.items)&&p.items.length,'Add purchase items');const its=p.items.map((i:any)=>({productId:inventoryUnit(this.store,i.productId,i.warehouseId).id,warehouseId:this.get('warehouses',i.warehouseId).id,qty:integer(i.qty,'Egg quantity',1),rate:integer(i.rate,'Purchase rate',1),received:0,rejected:0,damaged:0}));const po=this.add('purchases',{supplierId:p.supplierId,number:`PO-${1001+this.all('purchases').length}`,date:validDate(p.date||today()),expectedDate:validDate(p.expectedDate||today()),status:'Ordered',amount:its.reduce((a:number,i:any)=>a+i.qty*i.rate,0),notes:String(p.notes||''),invoiceRef:String(p.invoiceRef||'')});for(const i of its)this.add('purchase_items',{...i,purchaseId:po.id});return po;
+  this.get('suppliers',p.supplierId);requireThat(Array.isArray(p.items)&&p.items.length,'Add purchase items');const its=p.items.map((i:any)=>({productId:inventoryUnit(this.store,i.productId,i.warehouseId).id,warehouseId:this.get('warehouses',i.warehouseId).id,qty:integer(i.qty,'Egg quantity',1),rate:integer(i.rate,'Purchase rate',1),received:0,rejected:0,damaged:0}));const po=this.add('purchases',{supplierId:p.supplierId,number:nextNumber(this.all('purchases'),'PO'),date:validDate(p.date||today()),expectedDate:validDate(p.expectedDate||today()),status:'Ordered',amount:its.reduce((a:number,i:any)=>a+i.qty*i.rate,0),notes:String(p.notes||''),invoiceRef:String(p.invoiceRef||'')});for(const i of its)this.add('purchase_items',{...i,purchaseId:po.id});return po;
 
  }
 
  if(action==='receive'){
 
-  const i=this.get('purchase_items',p.itemId),po=this.get('purchases',i.purchaseId);const accepted=integer(p.accepted,'Accepted eggs'),rejected=integer(p.rejected||0,'Rejected eggs'),damaged=integer(p.damaged||0,'Damaged eggs');const qty=accepted+rejected+damaged;requireThat(qty>0&&i.received+i.rejected+i.damaged+qty<=i.qty,'Receipt must not exceed remaining ordered quantity');const product=inventoryUnit(this.store,i.productId,i.warehouseId);
+  const i=this.get('purchase_items',p.itemId),po=this.get('purchases',i.purchaseId);requireThat(receivable(po)&&!i.removed,'This purchase order is not open for receiving');const accepted=integer(p.accepted,'Accepted eggs'),rejected=integer(p.rejected||0,'Rejected eggs'),damaged=integer(p.damaged||0,'Damaged eggs');const qty=accepted+rejected+damaged;requireThat(qty>0&&i.received+i.rejected+i.damaged+qty<=i.qty,'Receipt must not exceed remaining ordered quantity');const product=inventoryUnit(this.store,i.productId,i.warehouseId);
   const packedOn=p.packedOn?validDate(p.packedOn):null,bestBefore=p.bestBefore?validDate(p.bestBefore):null;
   requireThat(!product.status||(p.batch&&packedOn&&bestBefore),'Enter batch, packed-on and best-before dates');
   requireThat(!packedOn||!bestBefore||packedOn<=bestBefore,'Check batch dates');
-  const r=this.add('receipts',{packedOn,bestBefore,purchaseId:po.id,itemId:i.id,accepted,rejected,damaged,batch:text(p.batch||'LOT-'+Date.now(),'Batch'),date:today()});this.update('purchase_items',i.id,{received:i.received+accepted,rejected:i.rejected+rejected,damaged:i.damaged+damaged});if(accepted)this.movement(i.stockId||i.productId,i.warehouseId,accepted,'Purchase receipt',r.id,i.rate);const its=this.all('purchase_items').filter(x=>x.purchaseId===po.id);const done=its.every(x=>x.received+x.rejected+x.damaged===x.qty);this.update('purchases',po.id,{status:done?'Received':'Partially received'});return r;
+  const r=this.add('receipts',{packedOn,bestBefore,purchaseId:po.id,itemId:i.id,accepted,rejected,damaged,batch:text(p.batch||'LOT-'+Date.now(),'Batch'),date:today()});this.update('purchase_items',i.id,{received:i.received+accepted,rejected:i.rejected+rejected,damaged:i.damaged+damaged});if(accepted)this.movement(i.stockId||i.productId,i.warehouseId,accepted,'Purchase receipt',r.id,i.rate);refreshOrder(this,po.id,actor);return r;
 
  }
 
- if(action==='bill'){
-
-  this.get('suppliers',p.supplierId);if(p.purchaseId){const po=this.get('purchases',p.purchaseId);requireThat(po.supplierId===p.supplierId,'Bill supplier does not match purchase');}const ref=text(p.reference,'Supplier invoice reference',100);requireThat(!this.all('bills').some(x=>x.supplierId===p.supplierId&&x.reference===ref),'Supplier invoice already recorded');return this.add('bills',{supplierId:p.supplierId,purchaseId:p.purchaseId||null,amount:integer(p.amount,'Bill amount',1),reference:ref,date:validDate(p.date||today()),due:validDate(p.due||addDays(today(),7)),status:'Approved'});
-
- }
+ if(action==='bill')return supplierBill(this,actor,p);
+ if(action==='purchaseOrder')return purchaseOrder(this,actor,p);
+ if(action==='voidBill')return voidBill(this,actor,p);
+ if(action==='paySupplier')return paySupplier(this,actor,p);
+ if(action==='applyCredit')return applyCredit(this,actor,p);
+ if(action==='reverseSupplierPayment')return reverseSupplierPayment(this,actor,p);
 
  if(action==='supplierPayment'){
 
@@ -335,7 +337,7 @@ export class Business {
 
   // Read dependencies are explicit. Financial postings remain restricted to finance roles.
 
-  for(const [table,module] of Object.entries(map)){const dependency=['products','warehouses'].includes(table)&&(view('orders')||view('purchases')||view('deliveries'));const contact=table==='customers'&&(view('orders')||view('whatsapp')||view('deliveries')||view('follow-ups')||view('payments'));data[table]=view(module)||dependency||contact||(table==='invoices'&&view('orders'))||(view('reports')&&['customers','orders','order_items','invoices','payments','expenses','allocations','suppliers','bills','trips','stops','products','warehouses'].includes(table))?this.all(table):[]}
+  for(const [table,module] of Object.entries(map)){const dependency=['products','warehouses'].includes(table)&&(view('orders')||view('purchases')||view('deliveries'));const contact=table==='customers'&&(view('orders')||view('whatsapp')||view('deliveries')||view('follow-ups')||view('payments'));const supplierMoney=['supplier_payments','supplier_allocations','bills'].includes(table)&&(view('purchases')||view('suppliers'));data[table]=view(module)||dependency||contact||supplierMoney||(table==='invoices'&&view('orders'))||(view('reports')&&['customers','orders','order_items','invoices','payments','expenses','allocations','suppliers','bills','trips','stops','products','warehouses'].includes(table))?this.all(table):[]}
   // The team list shows who can sign in; the password hashes themselves never leave the server.
   if(data.users.length){const ready=canSignIn(this.store);data.users=data.users.map((u:Row)=>({...u,signIn:ready.has(u.id)}))}
 
@@ -356,7 +358,7 @@ export class Business {
   });
 
   if(view('settings'))data.imports=this.store.db.prepare(`SELECT data FROM imports ORDER BY ${this.store.order} DESC LIMIT 5`).all().map((r:any)=>JSON.parse(r.data));
-  data.customers=data.customers.map((c:Row)=>({...c,effectiveInterval:this.reorderInterval(c)}));data.invoices=data.invoices.map((i:Row)=>({...i,paid:this.invoicePaid(i.id),balance:this.invoiceBalance(i)}));data.bills=data.bills.map((b:Row)=>({...b,balance:this.supplierBalance(b)}));
+  data.customers=data.customers.map((c:Row)=>({...c,effectiveInterval:this.reorderInterval(c)}));data.invoices=data.invoices.map((i:Row)=>({...i,paid:this.invoicePaid(i.id),balance:this.invoiceBalance(i)}));purchasingSnapshot(this,data);
 
   const inRange=(x:Row)=>x.date>=from&&x.date<=to;const orders=this.all('orders').filter(o=>!['Draft','Cancelled'].includes(o.status));const invoices=this.all('invoices');const selected=invoices.filter(inRange);const payments=this.all('payments').filter(p=>!p.reversed&&inRange(p));const expenses=this.all('expenses').filter(inRange);const sales=selected.reduce((a,i)=>a+i.amount-(i.credit||0),0);const estimatedCogs=selected.reduce((a,inv)=>a+this.all('order_items').filter(i=>i.orderId===inv.orderId).reduce((sum:number,i:Row)=>sum+(i.qty-i.cancelled-this.all('returns').filter(r=>r.itemId===i.id&&!r.damaged).reduce((n,r)=>n+r.qty,0))*i.costPaise,0),0);const financial=view('payments')||view('reports');
   const client=data.settings.mode==='Client records';

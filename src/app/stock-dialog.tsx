@@ -25,7 +25,7 @@ function MoveDialog({w,command,initial,close,form}:any){
  const owner=w.user.role==='Owner',perms=w.permissions.write;
  const locations=w.warehouses.filter(h=>h.active!==false);
  const product=(id:string)=>w.products.find(p=>p.id===id);
- const [d,set]=useState<Item>(()=>({date:w.today,warehouseId:locations.length===1?locations[0].id:'',division:w.stockRules.divisions[0],lines:[],direction:'Physical Count',resolution:'Recovery Pending',...initial}));
+ const [d,set]=useState<Item>(()=>({date:w.today,warehouseId:locations.length===1?locations[0].id:'',division:w.stockRules.divisions[0],lines:[],direction:'Physical Count',resolution:back?'Debit note':'Recovery Pending',...initial}));
  const [error,warn]=useState(''),[busy,lock]=useState(false),[review,check]=useState(false);
  const key=useRef(crypto.randomUUID()),last=useRef('');
  const allLots=projectLots(w.movements,w.stock_docs,w.today);
@@ -92,6 +92,7 @@ function MoveDialog({w,command,initial,close,form}:any){
   {transfer&&pick('destination','To *',locations.filter(l=>l.id!==d.warehouseId),'Choose destination')}
   {(adjust||loss)&&pick('reason','Reason *',loss?w.stockRules.wastage:w.stockRules.adjustment)}
   {loss&&<Selector title="What happens next" options={resolutions} value={d.resolution} onChange={e=>setField('resolution',e.target.value)}/>}
+  {back&&<Selector title="Supplier settles by" options={[{id:'Debit note',name:'Debit note (lower the bill)'},{id:'Replacement',name:'Replacement goods'}]} value={['Debit note','Replacement'].includes(d.resolution)?d.resolution:'Debit note'} onChange={e=>setField('resolution',e.target.value)}/>}
  </div>;
  const table=<div className="iv-table-wrap"><table className="iv-entry"><thead><tr><th>Product</th><th>Batch</th><th>In stock</th>
   <th>{physical?'Counted':adjust?(d.direction==='Increase'?'Add':'Remove'):qtyLabel[k]} *</th>{adjust&&<th>Difference</th>}{w.canCost&&<th>Value</th>}<th/></tr></thead>
@@ -133,7 +134,7 @@ function MoveDialog({w,command,initial,close,form}:any){
  const view=<>
   <div className="iv-note"><Info/>{d.date} · {d.origin||nameOf(w.warehouses,d.warehouseId)}{transfer&&' → '+nameOf(w.warehouses,d.destination)} · {d.division} · {d.requestedBy||w.user.name}{d.reason?' · '+d.reason:''}{d.invoice?' · '+d.invoice:''}
    {d.fileId&&(owner||d.authorId===w.user.id)&&<a href={api('/api/stock/files/'+d.fileId)}>Download attachment</a>}</div>
-  <div className="iv-fields">{Object.entries({Supplier:nameOf(w.stockSuppliers,d.supplierId),Remarks:d.notes,Reference:d.reference,Arrival:d.arrival,Driver:d.driver,Vehicle:d.vehicle,Phone:d.phone,Resolution:loss?d.resolution:'',...d.custom}).filter(([,v])=>v&&v!=='—').map(([name,v])=><div key={name}>{name}<strong>{String(v)}</strong></div>)}</div>
+  <div className="iv-fields">{Object.entries({Supplier:nameOf(w.stockSuppliers,d.supplierId),Remarks:d.notes,Reference:d.reference,Arrival:d.arrival,Driver:d.driver,Vehicle:d.vehicle,Phone:d.phone,Resolution:loss?d.resolution:'','Supplier settles by':back?(d.resolution==='Replacement'?'Replacement goods':'Debit note'):'',...d.custom}).filter(([,v])=>v&&v!=='—').map(([name,v])=><div key={name}>{name}<strong>{String(v)}</strong></div>)}</div>
   <Grid title={review?'Check before submitting':'Products'} rows={(review?counted:lines).map((l,i)=>({...l,id:i,name:l.name||product(l.productId)?.name,batch:l.batch||l.lotData?.batch}))}
    cols={[['name','Product'],['batch','Batch'],['unit','Unit'],['qty',receipt?'Accepted':physical?'Counted':'Quantity'],...(receipt?[['received','Received'],['rejected','Rejected'],['tax','Tax %'],['purchaseCost','Purchase cost',l=>money(l.purchaseCost??l.cost)]]:[]),
     ...(incoming?[['bestBefore','Best before']]:[]),...(adjust?[['system','System'],['delta','Difference']]:[]),...(w.canCost?[['cost','Unit cost',l=>money(l.cost)],['impact','Value',l=>money(l.impact)]]:[]),...(transfer&&d.id?[['arrived','Received'],['rejected','Rejected']]:[])]}/>

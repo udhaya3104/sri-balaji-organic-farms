@@ -40,7 +40,7 @@ export function AddStock({w,command,initial,close,form,navigate}:any){
  const locations=w.warehouses.filter(h=>h.active!==false);
  const draft=initial.id?initial:null;
  const poLine=w.purchase_items.find(i=>i.id===initial.itemId);
- const left=(i:Item)=>roundQty(i.qty-i.received-i.rejected-(i.damaged||0));
+ const left=(i:Item)=>Math.max(0,roundQty(i.qty-i.received-i.rejected-(i.damaged||0)-(i.shortClosed||0)));
  const orderEdits=(purchaseId:string,location:string)=>Object.fromEntries(w.purchase_items.filter(i=>i.purchaseId===purchaseId&&i.warehouseId===location).map(i=>['po:'+i.id,{qty:String(left(i))}]));
  const start=draft?editsFrom(draft.lines||[]):poLine?{edits:orderEdits(poLine.purchaseId,poLine.warehouseId),extra:{},batch:''}:{edits:{},extra:{},batch:''};
  const [h,setH]=useState<Item>(()=>({kind:kinds.some(k=>k.id===initial.kind)?initial.kind:kinds[0]?.id,date:w.today,warehouseId:locations.length===1?locations[0].id:'',
@@ -59,13 +59,13 @@ export function AddStock({w,command,initial,close,form,navigate}:any){
  const all=baseItems(w.products).filter(p=>!p.review&&!['ARCHIVED','INACTIVE'].includes(p.status)&&(!p.branchId||!h.warehouseId||p.branchId===h.warehouseId));
  const product=(id:string)=>all.find(p=>p.id===id)||w.products.find(p=>p.id===id)||{id,name:'Unavailable product'};
  const moved=(id:string)=>!!h.warehouseId&&w.movements.some(m=>m.productId===id&&m.warehouseId===h.warehouseId&&m.qty);
- const openPOs=w.purchases.filter(o=>(!h.supplierId||o.supplierId===h.supplierId)&&w.purchase_items.some(i=>i.purchaseId===o.id&&i.warehouseId===h.warehouseId&&i.qty>i.received+i.rejected+(i.damaged||0)));
+ const openPOs=w.purchases.filter(o=>['Ordered','Partially received'].includes(o.status)&&(!h.supplierId||o.supplierId===h.supplierId)&&w.purchase_items.some(i=>i.purchaseId===o.id&&i.warehouseId===h.warehouseId&&i.qty>i.received+i.rejected+(i.damaged||0)));
  const poMode=receipt&&!!h.purchaseId;
 
  // Every row the sheet can hold, with defaults applied.
  const entries:Entry[]=poMode?w.purchase_items.filter(i=>i.purchaseId===h.purchaseId&&i.warehouseId===h.warehouseId).map(i=>{
    const p=product(i.productId),k='po:'+i.id;
-   return {product:p,row:sheetRow(p,h.date,{cost:toRupees(i.rate),itemId:i.id,ordered:i.qty,left:left(i),...edits[k]},k)};
+   return {product:p,row:sheetRow(p,h.date,{cost:toRupees(i.rate),tax:String(i.tax??0),itemId:i.id,ordered:i.qty,left:left(i),...(p.baseUnit||!i.unit?{}:{unit:i.unit}),...edits[k]},k)};
   }).filter(e=>e.row.left>0):
   all.filter(p=>!opening||!moved(p.id)).sort((a,b)=>Number(opening&&b.staged!=null)-Number(opening&&a.staged!=null)||Number(!!b.baseUnit)-Number(!!a.baseUnit)||a.name.localeCompare(b.name)).flatMap(p=>{
    const base=sheetRow(p,h.date,edits[p.id]);
