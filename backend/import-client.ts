@@ -7,8 +7,24 @@ const blank=(v:any)=>v==null||String(v).trim()===''||String(v).trim()==='--'?nul
 const digest=(v:unknown)=>createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const address='2/392 VOC Street, M.A. Nagar, Padianallur, Chennai 600052';
 export const company='SAI BALAJI ORGANIC FARMS';
+/** Each egg pack size has its own photo (scripts/egg-art.py): a single egg, a 6 or 12 carton, the 30-egg box. */
+const packPhotos:Record<string,string>={'7ZANUY46':'white-1',RASFVIVS:'white-6',white30:'white-30',brown6:'brown-6',TCE0KCX:'brown-1',
+ G5NYPAH:'duck-1',duck6:'duck-6',J8YOTEM0:'quail-1',JSCCMIPB:'quail-12',K3TX3ZV:'country-1',P41LLFEQ:'country-6',
+ GUDLEZ2H:'jumbo-1',G4BHFTD:'kadaknath-1',SB9MBB5:'country-1',EDRYTJU:'sonali-1','3BL3UHSZ':'white-1'};
+export const packPhoto=(id:string)=>packPhotos[id]?`/farm/egg-${packPhotos[id]}.webp`:'';
+const sharedPhotos=['','/farm/white.png','/farm/brown.png','/farm/duck.png','/farm/quail.png','/farm/country.png','/farm/jumbo.png','/farm/kadaknath.png'];
+/** Migration 4: products still showing the shared family photo get their pack photo. A photo chosen by hand is kept. */
+export function usePackPhotos(store:Store){
+  if(store.db.prepare('SELECT version FROM migrations WHERE version=4').get())return 0;
+  let changed=0;
+  store.tx(()=>{
+    for(const p of store.all('products'))if(packPhoto(p.id)&&sharedPhotos.includes(p.image||'')){store.update('products',p.id,{image:packPhoto(p.id)});changed++}
+    store.db.prepare('INSERT INTO migrations(version,applied_at) VALUES(4,?)').run(new Date().toISOString());
+  });
+  return changed;
+}
 export function initialize(store:Store){
-  if(store.all('settings').length)return;
+  if(store.all('settings').length){usePackPhotos(store);return}
   store.tx(()=>{
     store.add('settings',{id:'business',name:company,owner:'Anandaraj',address,phone:'+91 93610 16665',email:'',
       timezone:'Asia/Kolkata',currency:'INR',traySize:30,quietStart:20,quietEnd:8,mode:'Client records',
@@ -42,7 +58,7 @@ function variant(id:string,r:any){
   const pricePaise=r.price==null?null:Math.round(Number(r.price)*100);
   const configured=!!(white||r.unit)&&!review;
   const status=r.status;
-  return {id,externalId:r.productId||null,source:r,category,family,name:r.name,sku:r.productId||'',image:image?'/farm/'+image+'.png':'',
+  return {id,externalId:r.productId||null,source:r,category,family,name:r.name,sku:r.productId||'',image:packPhoto(id)||(image?'/farm/'+image+'.png':''),
     status,active:status==='ACTIVE'&&configured&&(pricePaise??0)>0,configured,review,description:r.description||'',variety:category,
     pack,baseUnit:white?'Piece':r.unit,sellingUnit:(pack??0)>1?'Box':white?'Piece':r.unit,stockId:white?'7ZANUY46':id,
     conversion:white?pack:1,pricePaise,costPaise:null,reorder:null,gst:r.GSTPercent,gstIncluded:r.GSTInc,

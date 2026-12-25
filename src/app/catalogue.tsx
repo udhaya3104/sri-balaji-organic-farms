@@ -29,8 +29,10 @@ export const priceFor=(v:RecordData,tier:string)=>v[tier]||v.pricePaise;
 // Configured packs sell normally. A pack still awaiting unit or price setup can be
 // billed into a draft at a rate entered in the cart.
 export const sellable=(v:RecordData)=>!!v.active||(['ACTIVE','PENDING'].includes(v.status)&&!v.review);
+// Pack photos drawn by scripts/egg-art.py: one egg, a 6 or 12 carton, the 30-egg box.
+const eggPhotos=['white-1','white-6','white-30','brown-1','brown-6','country-1','country-6','jumbo-1','duck-1','duck-6','quail-1','quail-12','kadaknath-1','sonali-1'].map(k=>`/farm/egg-${k}.webp`);
 export function Photo({product:v}:{product:RecordData}){
- return <span className="farm-photo">{v.image?<img className={v.image.includes("duck")||v.image.includes("quail")?"round-photo":""} src={v.image} alt="" loading="lazy"/>:<Package size={42}/>}</span>;
+ return <span className="farm-photo">{v.image?<img className={/\/farm\/(duck|quail)\.png$/.test(v.image)?"round-photo":""} src={v.image} alt="" loading="lazy"/>:<Package size={42}/>}</span>;
 }
 export function PackPicker({group,v,select,filter}){
  return <div className="pack-picker">{group.map((x:RecordData)=><button key={x.id} aria-pressed={x.id===v.id}
@@ -206,7 +208,7 @@ export function ProductMasters({w,command,navigate,params}:Props){
     </select></label>;
    const props={value:draft?.[k]??'',onChange:(e:any)=>edit({...draft!,[k]:e.target.value})};
    const numeric=k.endsWith('Paise')||['gst','memberDiscount','mrp','pack','conversion','minimum','reorder','shelfDays'].includes(k);
-   const options=k==='status'?choices:k==='branchId'?['',...w.warehouses.filter(l=>l.active!==false).map(l=>l.id)]:k==='image'||k==='labelImage'?['',...new Set(records.map(v=>v[k]).filter(Boolean))]:null;
+   const options=k==='status'?choices:k==='branchId'?['',...w.warehouses.filter(l=>l.active!==false).map(l=>l.id)]:k==='image'?['',...new Set([...eggPhotos,...records.map(v=>v.image).filter(Boolean)])]:k==='labelImage'?['',...new Set(records.map(v=>v[k]).filter(Boolean))]:null;
    return <label key={k}>{label}{k.endsWith('Paise')||k==='mrp'?' (₹)':''}
    {options?<select {...props}>{options.map(v=><option key={v} value={v}>{k==='branchId'?w.warehouses.find(l=>l.id===v)?.name||'All locations':v||'None'}</option>)}</select>:
     switches.includes(k)?<input type="checkbox" checked={!!draft?.[k]} onChange={e=>edit({...draft!,[k]:e.target.checked})}/>:
