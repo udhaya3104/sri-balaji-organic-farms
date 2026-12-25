@@ -28,7 +28,7 @@
 .pu .pu-setup span{font-weight:500}
 
 /* Forms */
-.pu .pu-form-grid{display:grid;grid-template-columns:minmax(220px,1.4fr) minmax(200px,1.2fr) repeat(2,minmax(150px,.8fr));gap:13px;align-items:end}
+.pu .pu-form-grid{display:grid;grid-template-columns:minmax(220px,1.4fr) minmax(200px,1.2fr) repeat(2,minmax(150px,.8fr));gap:13px;align-items:start}
 .pu .pu-supplier{display:grid;gap:4px}
 .pu .pu-link{justify-self:start;color:#17521f!important;font-weight:700;font-size:13px;padding:2px 0!important}
 .pu .pu-quick{display:grid;grid-template-columns:auto repeat(4,minmax(0,1fr)) auto;gap:12px;align-items:end;background:#f6f8ef}
