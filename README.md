@@ -19,7 +19,7 @@ npm run build
 
 `lint` is a targeted UTF-8/source hygiene check, not ESLint. Typecheck covers semantic and syntax checking. Tests use isolated disposable databases.
 
-Read the [delivery status](docs/DELIVERY.md), [architecture](docs/ARCHITECTURE.md), [purchasing](docs/PURCHASING.md), and [repository audit](docs/AUDIT.md) for exact implementation scope and remaining limitations.
+Read the [delivery status](docs/DELIVERY.md), [architecture](docs/ARCHITECTURE.md), [purchasing](docs/PURCHASING.md), [customers](docs/CUSTOMERS.md), and [repository audit](docs/AUDIT.md) for exact implementation scope and remaining limitations.
 
 ## Database and recovery
 

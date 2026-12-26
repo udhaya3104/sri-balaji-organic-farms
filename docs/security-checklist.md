@@ -1,6 +1,6 @@
 # Security checklist
 
-Last reviewed: 25 Dec 2026. Update this file whenever a security rule is added or changed.
+Last reviewed: 26 Dec 2026. Update this file whenever a security rule is added or changed.
 
 ## In place
 
@@ -16,6 +16,9 @@ Last reviewed: 25 Dec 2026. Update this file whenever a security rule is added o
 | Roles | Each command maps to a module, and the role must have write access to it. The workspace snapshot only contains modules the role may view. | `backend/service.ts` (`roles`, `actionModule`, `command`, `snapshot`) |
 | Franchise boundary | A Franchise Admin only sees and changes its own location: customers, orders, invoices and stock. | `backend/service.ts` (`command`), `backend/inventory.ts` (`inventorySnapshot`, `scope`) |
 | Purchase money | Only the owner can void a supplier bill (and only with no payment applied) or reverse a supplier payment; reversals keep the record. Debit notes follow their purchase return and cannot be reversed by hand. Supplier invoice numbers and payment references are checked for duplicates. Purchase Manager writes orders, receipts and bills; Accountant writes supplier payments. | `backend/purchasing.ts` (`voidBill`, `reverseSupplierPayment`, `supplierBill`, `paySupplier`), `backend/service.ts` (`roles`, `actionModule`) |
+| Customer records | Customers are archived, never deleted; archiving closes the open follow-up and switches off WhatsApp consent, and Restore brings the record back. A mobile number belongs to one customer only (checked on the server). Edits carry a version number, so a stale form cannot overwrite someone else's change. Notes and follow-up outcomes are kept in the customer's log (latest 300 entries). Owner, Sales Manager, Sales Staff and Franchise Admin write customers; Support Staff plans follow-ups only. | `backend/customers.ts` (`saveCustomer`, `archiveCustomer`, `restoreCustomer`, `addNote`), `backend/service.ts` (`roles`, `actionModule`) |
+| One follow-up per customer | Planning a new follow-up while one is open is refused until the user says what happened; the outcome is logged and the old follow-up is closed. Dates in the past are refused. Automatic reorder follow-ups skip customers who already have one. | `backend/customers.ts` (`scheduleFollowup`, `updateFollowup`), `backend/service.ts` (`generateFollowups`) |
+| Credit limits | A customer with no credit limit is not checked; with a limit, a sale above it is refused unless the owner overrides. | `backend/customers.ts` (`withinCredit`), `backend/service.ts` (order creation, `confirm`) |
 | Cost privacy | Costs, stock values and supplier receipts are removed from the data sent to roles without cost access. Supplier bills and payments are sent only to roles that may view purchases or suppliers. | `backend/inventory.ts` (`inventorySnapshot`), `backend/service.ts` (`snapshot`) |
 | Stock and audit history | Stock movements and audit entries cannot be edited or deleted. Database triggers enforce this. Finalized invoice amounts and lines are also locked. | `backend/schema.sql` |
 | Replays | Every command needs an idempotency key. A repeated key returns the first result. The same key with a different request is refused. | `backend/service.ts` (`command`) |

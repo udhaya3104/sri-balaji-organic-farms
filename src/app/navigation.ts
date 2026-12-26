@@ -137,6 +137,8 @@ export const destinations = navigation.flatMap(group => group.items);
 // Served by the Purchases workspace (src/app/purchasing.tsx).
 export const purchasePaths = ['purchases/orders','purchases/receipts','purchases/bills','purchases/payments','purchases/history',
   'purchases/suppliers','reports/purchases','reports/suppliers','finance/payables'];
+// Served by the Customers workspace (src/app/customers.tsx).
+export const customerPaths = ['customers/all','customers/follow-ups','customers/history'];
 const byPath = new Map([...destinations, deliveries].map(item => [item.path, item]));
 const aliases: Record<WorkspaceKey, string> = {
   dashboard:'dashboard', orders:'pos/orders', deliveries:deliveries.path,

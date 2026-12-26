@@ -1,4 +1,4 @@
-import {destinations, tabPath, purchasePaths, type Destination} from './navigation';
+import {destinations, tabPath, purchasePaths, customerPaths, type Destination} from './navigation';
 import {units,leadUnits} from './stock-model';
 import {ClientPOS} from './client-pos';
 import {ProductMasters} from './catalogue';
@@ -13,11 +13,15 @@ import type {FormRequest} from './forms';
 import {api} from './api';
 const StockWorkspace=React.lazy(()=>import('./inventory').then(m=>({default:m.Inventory})));
 const PurchaseWorkspace=React.lazy(()=>import('./purchasing').then(m=>({default:m.Purchasing})));
+const CustomerWorkspace=React.lazy(()=>import('./customers').then(m=>({default:m.Customers})));
+const DashboardPage=React.lazy(()=>import('./dashboard').then(m=>({default:m.Dashboard})));
 export type Props={item:Destination;params:URLSearchParams;w:Workspace;page:string;form:(f:FormRequest)=>void;command:Command;navigate:(page:string,query?:string)=>void;inspect:(type:string,r:RecordData)=>void;filterStatus?:string;from:string;to:string};
 const byId=(rows:RecordData[],id:string)=>rows.find(r=>r.id===id);
 export function WorkspacePage(p:Props) {
  const {item,page,w,navigate}=p;
  if(page==='inventory'||['reports/inventory','reports/wastage','masters/rules','purchases/returns'].includes(item.path))return <React.Suspense fallback={<p role="status">Loading inventory…</p>}><StockWorkspace {...p}/></React.Suspense>;
+ if(item.path==='dashboard')return <React.Suspense fallback={<p role="status">Loading dashboard…</p>}><DashboardPage {...p}/></React.Suspense>;
+ if(customerPaths.includes(item.path))return <React.Suspense fallback={<p role="status">Loading customers…</p>}><CustomerWorkspace {...p}/></React.Suspense>;
  if(purchasePaths.includes(item.path))return <React.Suspense fallback={<p role="status">Loading purchases…</p>}><PurchaseWorkspace {...p}/></React.Suspense>;
  if(item.path==='masters/products')return <ProductMasters {...p}/>;
  if(page==='orders'&&p.params.get('view')!=='history'&&!p.params.has('status'))return w.settings.mode==='Client records'?<ClientPOS {...p}/>:<PointOfSale {...p}/>;

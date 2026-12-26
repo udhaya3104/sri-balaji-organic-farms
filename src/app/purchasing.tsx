@@ -4,7 +4,8 @@ import React,{useState,useEffect,useRef} from 'react';
 import {ShoppingBag,ClipboardList,Truck,Receipt,Wallet,Users,Plus,Download,Search,SlidersHorizontal,Repeat2,X,Check,Info,AlertTriangle,FileText,Printer,MessageCircle,Phone,Undo2,Ban,Lock,CircleCheck,Clock,PackageCheck,IndianRupee,Pencil,Send,History,Warehouse,HandCoins,Scale,ChartColumn,CalendarClock,FileCheck} from 'lucide-react';
 import {type Props} from './pages';
 import {rupees,dateLabel,count} from './types';
-import {Btn,Modal,Selector,Tabs,Hero,Grid,Thumb} from './inventory';
+import {Grid,Thumb} from './inventory';
+import {Btn,Modal,Selector,Tabs,Hero,money,tag,usePersist,remember,ExportMenu,gridCols,Head,Empty,counted,Ask,Timeline as Steps} from './kit';
 import {StockDialog} from './stock-dialog';
 import {baseItems,match,type Item} from './stock-model';
 import {stockUnits,suggestUnit,toPaise,toRupees} from './stock-sheet';
@@ -12,30 +13,8 @@ import {downloadReport} from './stock-export';
 import {OPEN,PO_TABS,BILL_TABS,METHODS,AGING,orders,receipts,records,timeline,statement,supplierSummary,aging,purchaseReport,supplierPerformance,lastRate,spread,period,inRange,addDays,daysBetween,nameOf} from './purchase-model';
 import './purchasing.css';
 
-const money=(n:any)=>n==null?'—':n<0?'−'+rupees(-n):rupees(n||0);
 const PERIODS=['All time','This month','Last month','Last 90 days','This year','Custom'];
-const tag=(s:string)=>{
- const ok=/^(Received|Paid|Posted|Closed|Active|Applied)$/.test(s),bad=/Overdue|Cancelled|Void|Reversed|Late/.test(s),soft=/Draft|Not billed|—/.test(s);
- return <span className={'iv-tag'+(ok?' ok':bad?' bad':soft?' soft':'')}>{s}</span>;
-};
-/** Filters and open records survive a refresh and a return the next day. */
-function usePersist<T>(key:string,initial:T):[T,(v:T)=>void]{
- const [v,setV]=useState<T>(()=>{try{return {...initial,...JSON.parse(localStorage.getItem(key)||'null')}}catch{return initial}});
- return [v,(next:T)=>{setV(next);try{localStorage.setItem(key,JSON.stringify(next))}catch{/* storage full or blocked */}}];
-}
-function remember(query:string){
- const u=new URL(window.location.href);u.search=query;window.history.replaceState(window.history.state,'',u);
-}
-function exportRows(mode:string,title:string,cols:any[][],rows:Item[]){
- const cash=new Set(cols.filter(c=>c[3]==='money').map(c=>c[0]));
- const shaped=rows.map(r=>Object.fromEntries(cols.map(([k])=>[k,cash.has(k)?(r[k]==null?'':r[k]/100):r[k]])));
- downloadReport(mode,title,cols.map(([k,label])=>[k,label+(cash.has(k)?' (₹)':'')]),shaped,true);
-}
-function ExportMenu({title,cols,rows}:{title:string;cols:any[][];rows:Item[]}){
- return <details className="pu-export"><summary className="iv-btn"><Download size={18}/>Export</summary><div>
-  {['Excel','CSV','Print / PDF'].map(m=><button key={m} onClick={e=>{(e.currentTarget.closest('details') as HTMLDetailsElement).open=false;exportRows(m,title,cols,rows)}}>{m}</button>)}</div></details>;
-}
-const gridCols=(cols:any[][])=>cols.map(([k,label,render,kind,hidden])=>[k,label,render||(kind==='money'?(r:Item)=>money(r[k]):kind==='date'?(r:Item)=>dateLabel(r[k]):null),hidden]);
+const Timeline=({events}:{events:Item[]})=><Steps events={events} icons={{order:ClipboardList,receipt:PackageCheck,bill:Receipt,payment:HandCoins,return:Undo2}}/>;
 
 const LINKS=['order','bill','grn','payment','supplier','record'];
 function fromQuery(params:URLSearchParams){
@@ -52,7 +31,8 @@ export function Purchasing(p:Props){
  const [dialog,setDialog]=useState<any>(()=>fromQuery(params));
  // Opening a page or a link (?order=…, ?new=bill) shows that record; leaving closes it.
  const query=params.toString();
- useEffect(()=>setDialog(fromQuery(params)),[item.path,query]);// eslint-disable-line react-hooks/exhaustive-deps
+ // Every navigation (even to the same link) re-reads it: params is a new object each time.
+ useEffect(()=>setDialog(fromQuery(params)),[item.path,query,params]);// eslint-disable-line react-hooks/exhaustive-deps
  const open=(d:any)=>{setDialog(d);remember(d?.id&&LINKS.includes(d.type)?d.type+'='+d.id:'')};
  const close=()=>open(null);
  const ctx={...p,open,close,perms};
@@ -84,9 +64,6 @@ function Dialogs({ctx,d}:any){
 }
 
 // ── Shared page pieces ──────────────────────────────────────────────────────
-function Head({title,children}:any){
- return <div className="iv-head"><h1>{title}</h1><span><Warehouse/>Sai Balaji Organic Farms</span><div>{children}</div></div>;
-}
 function FilterBar({w,f,set,fields,blank,children}:any){
  const change=(k:string,v:string)=>set({...f,[k]:v});
  const p=f.period||'All time';
@@ -101,12 +78,6 @@ function FilterBar({w,f,set,fields,blank,children}:any){
  </div>;
 }
 const textMatch=(r:Item,q:string)=>!q||[r.number,r.supplier,r.items,r.invoice,r.reference,r.po,r.name,r.phone,r.area].join(' ').toLowerCase().includes(q.trim().toLowerCase());
-function counted(rows:Item[],tabs:string[],key='status'){
- return tabs.map(t=>t+' ('+(t==='All'?rows.length:rows.filter(r=>r[key]===t).length)+')');
-}
-function Empty({icon:Icon=ClipboardList,title,text,action}:any){
- return <div className="iv-empty"><Icon/><b>{title}</b>{text&&<span>{text}</span>}{action}</div>;
-}
 function Setup({ctx}:any){
  const {w,perms,form,open}=ctx;
  const locations=w.warehouses.filter((h:Item)=>h.active!==false);
@@ -278,12 +249,6 @@ function printOrder(w:Item,o:Item,supplier:Item){
  try{window.print()}finally{page.remove()}
 }
 
-function Ask({label,confirm,onCancel,busy}:any){
- const [why,setWhy]=useState('');
- return <div className="iv-box pu-ask"><label>{label}<input autoFocus value={why} maxLength={300} onChange={e=>setWhy(e.target.value)} placeholder="Reason (required)"/></label>
-  <Btn icon={X} onClick={onCancel}>Back</Btn><Btn primary icon={Check} disabled={busy||!why.trim()} onClick={()=>confirm(why.trim())}>Confirm</Btn></div>;
-}
-
 function OrderView({ctx,o}:any){
  const {w,command,close,open,perms}=ctx;
  const [ask,setAsk]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
@@ -321,13 +286,6 @@ function OrderView({ctx,o}:any){
   {(o.notes||o.terms||o.reference||o.cancelReason||o.closeReason)&&<div className="iv-fields pu-figures">{[['Reference',o.reference],['Terms',o.terms],['Notes',o.notes],['Cancelled because',o.cancelReason],['Closed because',o.closeReason]].filter(([,v])=>v).map(([k,v])=><div key={k}>{k}<strong className="pu-text">{v}</strong></div>)}</div>}
   {rec&&<Timeline events={timeline(w,rec)}/>}
  </Modal>;
-}
-
-function Timeline({events}:{events:Item[]}){
- const icons:Record<string,any>={order:ClipboardList,receipt:PackageCheck,bill:Receipt,payment:HandCoins,return:Undo2};
- if(!events.length)return null;
- return <section className="iv-box"><h2>Timeline</h2><ol className="pu-timeline">{events.map((e,i)=>{const Icon=icons[e.kind]||Clock;return <li key={i} className={'pu-'+e.kind}>
-  <Icon/><div><b>{e.step}</b><span>{e.detail}</span><small>{dateLabel(e.at)}{e.who?' · '+e.who:''}</small></div>{e.amount!=null&&<strong>{money(e.amount)}</strong>}</li>})}</ol></section>;
 }
 
 // ── Goods receipts ──────────────────────────────────────────────────────────

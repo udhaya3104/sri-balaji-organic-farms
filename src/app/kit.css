@@ -1,0 +1,52 @@
+/* Shared by the inventory, purchases, customers and dashboard pages (loaded with kit.tsx). */
+.iv .iv-tag.bad{background:#fde3dc;color:#9a2a12}
+.iv .iv-tag.soft{background:#efebe4;color:#5b5045}
+.iv .pu-sub{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:14px;font-weight:500}
+.iv .iv-modal-head .pu-sub{color:#fff7e8}
+.iv .iv-modal-head.light .pu-sub{color:#4b4036}
+/* Export menu */
+.pu-export{position:relative}
+.pu-export>summary{list-style:none;cursor:pointer;display:inline-flex!important;align-items:center;gap:7px}
+.pu-export>summary::-webkit-details-marker{display:none}
+.pu-export>div{position:absolute;right:0;top:calc(100% + 6px);z-index:8;display:grid;min-width:170px;padding:6px;background:#fffdf9;border:1px solid var(--stroke);border-radius:10px;box-shadow:0 12px 34px #3b260f26}
+.iv .pu-export>div button{justify-content:flex-start;padding:9px 12px;border-radius:7px;font-weight:600}
+.iv .pu-ask{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;background:#fff7ea;border-color:#e8c48f}
+.iv .pu-ask>label{flex:1 1 320px}
+.iv .pu-figures{grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr))}
+.iv .pu-figures>div{background:#f8f5ef;border-radius:10px;padding:10px 14px;font-size:13px;font-weight:600;color:#5a4f45}
+.iv .pu-figures strong{font-size:19px!important}
+.iv .pu-opening td{background:#f3efe7;font-weight:700}
+.iv .iv-foot a.iv-btn{text-decoration:none;display:inline-flex;align-items:center;gap:7px}
+.iv-stat strong{white-space:nowrap}
+/* Timeline */
+.pu-timeline{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:0}
+.pu-timeline li{display:flex;align-items:flex-start;gap:14px;padding:11px 4px 11px 0;position:relative}
+.pu-timeline li:not(:last-child)::after{content:"";position:absolute;left:17px;top:46px;bottom:-4px;width:2px;background:#e3dbd0}
+.pu-timeline li>svg{flex:none;width:36px!important;height:36px!important;padding:8px;border-radius:50%;background:#efeadf;color:#5b4a35}
+.pu-timeline li.pu-receipt>svg{background:#e3f0d8;color:#164a1d}
+.pu-timeline li.pu-bill>svg{background:#fff0d6;color:#81500e}
+.pu-timeline li.pu-payment>svg{background:#dcefe9;color:#0f5244}
+.pu-timeline li.pu-return>svg{background:#fde5dd;color:#94310f}
+.pu-timeline li>div{display:grid;gap:2px;margin-right:auto;min-width:0}
+.pu-timeline b{font-size:15px}
+.pu-timeline span{color:#4a4037;overflow-wrap:anywhere}
+.pu-timeline small{color:#857868;font-size:12px}
+.pu-timeline strong{font-size:16px;color:#11461b;white-space:nowrap}
+
+/* Phones: grid rows become labelled cards; small detail tables stay tables and scroll sideways. */
+@media(max-width:800px){
+ .iv .iv-grid td.iv-none{display:none}
+ .iv .iv-grid td{text-align:left}
+ .iv .iv-grid td>*{justify-content:flex-start}
+ .iv .iv-grid tbody tr{grid-template-columns:repeat(2,minmax(0,1fr));padding:14px 0}
+ .iv .iv-grid td.identity-cell{padding-right:0}
+ .iv .iv-grid .iv-table-wrap{max-height:none}
+ .iv-flat-table{overflow-x:auto;-webkit-overflow-scrolling:touch}
+ .iv-flat-table table{display:table;white-space:nowrap;width:100%}
+ .iv-flat-table thead{display:table-header-group}
+ .iv-flat-table tbody{display:table-row-group;padding:0}
+ .iv-flat-table tbody tr{display:table-row;padding:0;border:0}
+ .iv-flat-table td,.iv-flat-table th{display:table-cell;padding:9px 10px;font-size:12px}
+ .iv-flat-table td{border-bottom:1px solid #f1ebe2}
+ .iv-flat-table td::before{content:none;display:none}
+}

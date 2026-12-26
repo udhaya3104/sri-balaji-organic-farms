@@ -5,51 +5,15 @@ import {rupees,count} from './types';
 import {roundQty,overview,units,value,match,total,projectLots,type Item} from './stock-model';
 import {StockDialog} from './stock-dialog';
 import {downloadReport} from './stock-export';
+import {Btn,Selector,Tabs,Hero,Modal,money} from './kit';
+export {Btn,Selector,Tabs,Hero,Modal,money};
 
 const art={'Eggs':'eggs',Seafood:'fish','Spices & Masala Powders':'spices','Egg Trays':'trays',Batter:'batter'};
-export const money=(n:any)=>n==null?'—':n<0?'−'+rupees(-n):rupees(n||0);
 export const num=(n:any)=>n==null?'—':count(n);
 export const nameOf=(rows,id)=>rows.find(r=>r.id===id)?.name||'—';
 export function Thumb({p}){
  const img=p?.image||(art[p?.category]?'/farm/inv-'+art[p.category]+'.png':'');
  return img?<img className="iv-thumb" src={img} alt=""/>:<Box/>;
-}
-export function Btn({children,primary=false,icon:Icon=Plus,...rest}:any){
- return <button type="button" className={'iv-btn'+(primary?' solid':'')} {...rest}>{Icon&&<Icon size={18}/>} {children}</button>;
-}
-export function Selector({title,options,blank,...rest}:any){
- const id=React.useId();
- const [query,setQuery]=useState<string|null>(null);
- if(blank&&options.length>25){
-  const labels=options.map(o=>String(o.name??o));
-  const entries=options.map((o,i)=>({id:o.id??o,text:labels.indexOf(labels[i])===labels.lastIndexOf(labels[i])?labels[i]:labels[i]+' · '+(o.id??i)}));
-  const chosen=entries.find(o=>o.id===rest.value);
-  return <label>{title}<input type="search" autoComplete="off" list={id} aria-label={title||blank}
-   placeholder={blank} value={query??chosen?.text??''} onFocus={e=>e.target.select()}
-   onBlur={()=>setQuery(null)} onChange={e=>{
-    const v=e.target.value,option=entries.find(o=>o.text===v);
-    setQuery(option?null:v);
-    if(option||!v)rest.onChange({target:{value:option?.id||''}});
-   }}/><datalist id={id}>{entries.map(o=><option key={o.id} value={o.text}/>)}</datalist></label>;
- }
- return <label>{title}<select aria-label={title||blank} {...rest}>{blank&&<option value="">{blank}</option>}{options.map(o=><option key={o.id??o} value={o.id??o}>{o.name??o}</option>)}</select></label>;
-}
-export function Tabs({choices,current,change}:any){
- return <div className="iv-tabs">{choices.map(t=><button type="button" key={t} aria-pressed={current===t} onClick={()=>change(t)}>{t}</button>)}</div>;
-}
-export function Hero({stats,title='',desc='',Icon=Package,children=null}:any){
- return <section className={'iv-hero'+(title?' titled':'')}><div className="iv-eggs"/>
- {title&&<div className="iv-title"><Icon/><div><h2>{title}</h2>{desc}</div></div>}
- {stats.map(([label,n,Symbol=Coins,sub])=><div className="iv-stat" key={label}><Symbol/><div>{label}<strong>{n}</strong>{sub&&<small>{sub}</small>}</div></div>)}
- {children}</section>;
-}
-export function Modal({title,desc='',Icon=Package,children,onClose,actions,light=false}:any){
- const ref=useRef<HTMLDialogElement>(null);
- useEffect(()=>{const d=ref.current!;d.showModal();return()=>d.close()},[]);
- return <dialog className="iv-modal" ref={ref} onCancel={e=>{e.preventDefault();onClose()}} aria-label={title}>
-  <div className={'iv-modal-head'+(light?' light':'')}>{!light&&<div className="iv-eggs"/>}<Icon/><div><h2>{title}</h2>{desc}</div><button type="button" aria-label="Close" onClick={onClose}><X/></button></div>
-  <div className="iv-scroll">{children}</div>{actions&&<div className="iv-foot">{actions}</div>}
- </dialog>;
 }
 export function Grid({title,cols,rows,group='',open,empty,tools,limit=12}:any){
  const [page,setPage]=useState(0),[closed,toggle]=useState<string[]>([]);
@@ -62,6 +26,8 @@ export function Grid({title,cols,rows,group='',open,empty,tools,limit=12}:any){
  const shown=results.slice(index*limit,(index+1)*limit);
  useEffect(()=>setPage(0),[rows.length,group]);
  function cell(c,r){return c[2]?c[2](r):r[c[0]]??'—'}
+ // On phones each row becomes a card: cells carry their column name, the first cell is the card title and empty cells are left out.
+ function td(c,r,j){const v=cell(c,r),dash=(x:any)=>x==null||x===''||x==='—'||x===false,none=dash(v)||(React.isValidElement(v)&&(v.props as any).children==='—');return <td key={c[0]} data-label={c[1]} className={(j===0?'identity-cell':'')+(none?' iv-none':'')}>{v}</td>}
  return <section className="iv-box iv-grid"><div className="iv-row"><h2>{title}</h2>{tools}
  <details className="iv-columns"><summary title="Customize columns"><Settings2 size={18}/></summary><div>
  {cols.slice(1).map(c=><label key={c[0]}><input type="checkbox" checked={!hidden.includes(c[0])} onChange={()=>{const next=hidden.includes(c[0])?hidden.filter(k=>k!==c[0]):[...hidden,c[0]];hide(next);localStorage.setItem('iv-cols-'+title,JSON.stringify(next))}}/>{c[1]}</label>)}</div></details></div>
@@ -69,7 +35,7 @@ export function Grid({title,cols,rows,group='',open,empty,tools,limit=12}:any){
  {shown.map((r,i)=>{
   const g=r.fold||name(r),items=rows.filter(x=>name(x)===g);
   return <React.Fragment key={r.id||g}>{group&&(i===0||g!==(shown[i-1].fold||name(shown[i-1])))&&<tr className="iv-group"><td colSpan={visible.length}><button onClick={()=>toggle(closed.includes(g)?closed.filter(x=>x!==g):[...closed,g])}>{closed.includes(g)?<ChevronRight/>:<ChevronDown/>}<Box/>{g} ({new Set(items.map(x=>x.productId)).size} products) <span>{units(items,'available')}{items.some(x=>x.cost!=null)&&' · '+money(total(items,'cost'))}</span></button></td></tr>}
-  {!r.fold&&<tr tabIndex={open?0:undefined} onKeyDown={e=>{if(e.key==='Enter')open?.(r)}} onClick={()=>open?.(r)}>{visible.map(c=><td key={c[0]}>{cell(c,r)}</td>)}</tr>}</React.Fragment>
+  {!r.fold&&<tr tabIndex={open?0:undefined} onKeyDown={e=>{if(e.key==='Enter')open?.(r)}} onClick={()=>open?.(r)}>{visible.map((c,j)=>td(c,r,j))}</tr>}</React.Fragment>
  })}</tbody></table></div>
  {!rows.length?(empty||<div className="iv-empty">No matching records</div>):<div className="iv-pager">{rows.length} records <button aria-label="Previous page" disabled={!index} onClick={()=>setPage(index-1)}><ChevronLeft/></button>{index+1} / {pages}<button aria-label="Next page" disabled={index+1>=pages} onClick={()=>setPage(index+1)}><ChevronRight/></button></div>}
  </section>
