@@ -40,7 +40,7 @@ function exportBills(rows:Bill[]){
   setTimeout(()=>URL.revokeObjectURL(link.href),1000);
 }
 
-export function Billing({w,params,form,inspect}:Props){
+export function Billing({w,params,form,inspect,navigate}:Props){
   const target=params.get('invoice'),orderId=params.get('order');
   const all=bills(w,w.today);
   const [f,setFilters]=useState<BillFilters>(()=>{
@@ -118,7 +118,7 @@ export function Billing({w,params,form,inspect}:Props){
           <div className="pos-total">Total<span>{rupees(b.amount)}</span></div>
           {b.kind==='invoice'&&<><div>Paid<span>{rupees(b.paid)}</span></div><div>Balance<span>{rupees(b.balance)}</span></div></>}
         </div>
-        {b.kind==='draft'?<p className="pending-msg">Not invoiced yet. Confirm this order once stock is posted at a location. Drafts reserve no stock.</p>:
+        {b.kind==='draft'?<p className="pending-msg">Not billed yet. “Bill this draft” opens it in the POS: customer, delivery and payment in one step.</p>:
         <div className="bill-summary">
           <div>Payment Method<span>{b.method}</span></div>
           <div>Status{chip(b)}</div>
@@ -127,7 +127,7 @@ export function Billing({w,params,form,inspect}:Props){
         {b.kind==='invoice'&&b.balance>0&&w.permissions.write.includes('payments')&&<button className="pos-outline bill-pay"
           onClick={()=>{form({type:'payment',customerId:b.customerId,invoiceId:b.id})}}><Wallet size={17}/>Record payment</button>}
         <div className="bill-buttons">
-          {b.kind==='draft'?b.order&&<button className="pos-primary" onClick={()=>inspect('order',b.order!)}><ClipboardList size={18}/>Open order to confirm</button>:
+          {b.kind==='draft'?b.order&&<><button className="pos-outline" onClick={()=>inspect('order',b.order!)}><ClipboardList size={18}/>Order details</button>{w.permissions.write.includes('orders')&&<button className="pos-primary" onClick={()=>navigate('pos/orders','draft='+b.order!.id)}><ReceiptText size={18}/>Bill this draft</button>}</>:
           <a className="pos-outline" href={printPath(b)} target="_blank" rel="noreferrer"><Printer size={18}/>Print Invoice</a>}
           {b.kind==='invoice'&&w.permissions.write.includes('whatsapp')&&<button className="pos-primary" disabled={!canShare}
             title={canShare?'Preview a simulated WhatsApp message':'Customer is paused, opted out or inactive'}

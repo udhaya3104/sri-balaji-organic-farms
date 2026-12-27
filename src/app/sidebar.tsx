@@ -1,9 +1,9 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {ChevronDown, X, ClipboardList, ReceiptText, Package, LogOut} from 'lucide-react';
+import {ChevronDown, X, ClipboardList, ReceiptText, Package, Truck, LogOut} from 'lucide-react';
 import {navigation, type resolveRoute} from './navigation';
 import {initials, type RecordData} from './types';
 
-const posIcons = {'pos/orders':ClipboardList, 'pos/billing':ReceiptText, 'pos/products':Package};
+const posIcons = {'pos/orders':ClipboardList, 'pos/billing':ReceiptText, 'pos/products':Package, 'pos/deliveries':Truck};
 function posIcon(path:string){
   const Icon=posIcons[path];
   return Icon && <Icon className="pos-sub-icon" size={20} aria-hidden/>;

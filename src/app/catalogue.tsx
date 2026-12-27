@@ -52,10 +52,14 @@ export function Thumb({product:v}:{product:RecordData}){
  const tone=tones[[...String(v.category||name)].reduce((n,c)=>n+c.charCodeAt(0),0)%tones.length];
  return <span className={'mono-thumb '+tone} aria-hidden>{name.replace(/[^A-Za-z0-9 ]/g,' ').split(/\s+/).filter(Boolean).slice(0,2).map(x=>x[0]).join('').toUpperCase()}</span>;
 }
+// Stock counts once opening stock is posted for the product at the location; before that sales are not checked.
+export function tracked(w:Workspace,v:RecordData,location:string){
+ return !!w.stock.find((s:RecordData)=>s.id===(v.stockId||v.id))?.locations?.find((s:RecordData)=>s.id===location)?.tracked;
+}
 export function stockState(w:Workspace,v:RecordData,location:string){
  if(v.status==='SOLDOUT')return 'Sold out';
  if(!v.active)return 'Setup pending';
- if(location==='pending')return 'Stock pending';
+ if(location==='pending'||!tracked(w,v,location))return 'Stock not entered';
  const n=stockFor(w,v,location);
  return n<(v.conversion||1)?'Out of stock':v.reorder&&n<v.reorder?'Low stock':'In stock';
 }

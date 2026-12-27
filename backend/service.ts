@@ -3,6 +3,7 @@ import {saveCustomer,archiveCustomer,restoreCustomer,addNote,scheduleFollowup,up
 import {projectLots,roundQty,total} from '../src/app/stock-model.ts';
 import {saveVariant,checkLocation,inventoryUnit} from './catalogue.ts';
 import {Store,DomainError,requireThat,integer,text,today,addDays,type Row,tables} from './db.ts';
+import {checkout,dispatchOrder,deliverOrder,PREPAID} from './checkout.ts';
 import {purchaseOrder,supplierBill,voidBill,paySupplier,applyCredit,reverseSupplierPayment,billBalance,purchasingSnapshot,nextNumber,receivable,refreshOrder} from './purchasing.ts';
 import {mobile,email,checkPassword,setPassword,endSessions,canSignIn} from './auth.ts';
 
@@ -29,7 +30,7 @@ export const roles:Record<string,{view:string[];write:string[]}>={
 
 };
 
-const actionModule:Record<string,string>={subscriptionOrder:'orders',inventoryDoc:'inventory',inventoryRules:'settings',product:'settings',warehouse:'settings',driver:'deliveries',reviseOrder:'orders',customer:'customers',customerArchive:'customers',customerRestore:'customers',customerNote:'customers',order:'orders',confirmOrder:'orders',cancelOrder:'orders',purchase:'purchases',purchaseOrder:'purchases',receive:'purchases',bill:'purchases',voidBill:'purchases',paySupplier:'payments',applyCredit:'payments',reverseSupplierPayment:'payments',supplier:'suppliers',supplierPayment:'payments',stock:'inventory',transfer:'inventory',trip:'deliveries',dispatch:'deliveries',completeStop:'deliveries',closeTrip:'deliveries',payment:'payments',allocate:'payments',reversePayment:'payments',reconcile:'payments',expense:'expenses',task:'follow-ups',taskUpdate:'follow-ups',generateFollowups:'follow-ups',message:'whatsapp',simulateMessage:'whatsapp',campaign:'campaigns',campaignRun:'campaigns',campaignPause:'campaigns',automation:'automations',settings:'settings',staff:'staff',return:'inventory',approveCredit:'payments'};
+const actionModule:Record<string,string>={checkout:'orders',dispatchOrder:'deliveries',deliverOrder:'deliveries',subscriptionOrder:'orders',inventoryDoc:'inventory',inventoryRules:'settings',product:'settings',warehouse:'settings',driver:'deliveries',reviseOrder:'orders',customer:'customers',customerArchive:'customers',customerRestore:'customers',customerNote:'customers',order:'orders',confirmOrder:'orders',cancelOrder:'orders',purchase:'purchases',purchaseOrder:'purchases',receive:'purchases',bill:'purchases',voidBill:'purchases',paySupplier:'payments',applyCredit:'payments',reverseSupplierPayment:'payments',supplier:'suppliers',supplierPayment:'payments',stock:'inventory',transfer:'inventory',trip:'deliveries',dispatch:'deliveries',completeStop:'deliveries',closeTrip:'deliveries',payment:'payments',allocate:'payments',reversePayment:'payments',reconcile:'payments',expense:'expenses',task:'follow-ups',taskUpdate:'follow-ups',generateFollowups:'follow-ups',message:'whatsapp',simulateMessage:'whatsapp',campaign:'campaigns',campaignRun:'campaigns',campaignPause:'campaigns',automation:'automations',settings:'settings',staff:'staff',return:'inventory',approveCredit:'payments'};
 
 export function can(user:Row,module:string,write=false){return user.active!==false&&!!roles[user.role]?.[write?'write':'view'].includes(module)}
 
@@ -70,6 +71,10 @@ export class Business {
 
  reservation(itemId:string){return this.all('reservations').find(x=>x.itemId===itemId)}
 
+ // Client records: a product's stock is checked and held only once stock has been posted for it at that location.
+ // Until then sales are billed without touching stock, so billing can start before the opening count.
+ tracked(stockId:string,warehouseId:string){return this.settings().mode!=='Client records'||this.all('movements').some(m=>m.productId===stockId&&m.warehouseId===warehouseId)}
+
  message(customerId:string,body:string,eventKey:string,extra:any={}){const c=this.get('customers',customerId);if(!c.consent||c.active===false||c.paused)return null;if(this.all('messages').some(x=>x.eventKey===eventKey))return null;return this.add('messages',{customerId,body,eventKey,direction:'outbound',status:'Simulated queued',date:today(),...extra})}
 
  notify(event:string,customerId:string,body:string,key:string){const config=this.settings();if(config.automations?.[event]!==false)this.message(customerId,body,key,{event})}
@@ -78,9 +83,9 @@ export class Business {
 
  command(actor:Row,action:string,p:any,key:string){requireThat(action in actionModule,'Unknown operation');requireThat(can(actor,actionModule[action],true)||action==='inventoryDoc'&&can(actor,'purchases',true),'Access denied for this role',403);requireThat(typeof key==='string'&&key.length>=8&&key.length<=100,'An idempotency key is required');return this.store.tx(()=>{if(local(actor)){
  requireThat(actor.warehouseId&&this.get('warehouses',actor.warehouseId).kind==='Franchise','Franchise access denied',403);
- if(action==='customer'&&p.id||action==='order')requireThat(scope(actor,this.get('customers',action==='order'?p.customerId:p.id).warehouseId),'Customer access denied',403);
+ if(action==='customer'&&p.id||action==='order'||action==='checkout')requireThat(scope(actor,this.get('customers',action==='customer'?p.id:p.customerId).warehouseId),'Customer access denied',403);
  if(['confirmOrder','cancelOrder','reviseOrder'].includes(action))requireThat(this.all('order_items').filter(i=>i.orderId===p.id).every(i=>scope(actor,i.warehouseId)),'Order access denied',403);
- requireThat(['customer','order','confirmOrder','cancelOrder','inventoryDoc','return'].includes(action),'Action denied',403);
+ requireThat(['customer','order','checkout','confirmOrder','cancelOrder','inventoryDoc','return'].includes(action),'Action denied',403);
  if(action==='return'){
   const line=this.get('order_items',p.itemId);
   requireThat(this.all('order_items').filter(i=>i.orderId===line.orderId).every(i=>scope(actor,i.warehouseId)),'Return access denied',403);
@@ -88,7 +93,7 @@ export class Business {
  }
  // A replay check needs the request, but never the password in it.
  const request=JSON.stringify(p?.password?{...p,password:'[hidden]'}:p);
- const cached=this.store.db.prepare('SELECT * FROM idempotency WHERE id=?').get(key) as any;if(cached){requireThat(cached.actor===actor.id&&cached.action===action&&cached.request===request,'Idempotency key was already used with a different request',409);return JSON.parse(cached.response)}const beforeTables:Record<string,string>={inventoryDoc:'stock_docs',purchaseOrder:'purchases',voidBill:'bills',reverseSupplierPayment:'supplier_payments',customer:'customers',customerArchive:'customers',customerRestore:'customers',customerNote:'customers',task:'tasks',supplier:'suppliers',product:'products',warehouse:'warehouses',driver:'drivers',staff:'users',confirmOrder:'orders',cancelOrder:'orders',reviseOrder:'orders',dispatch:'trips',completeStop:'stops',closeTrip:'trips',reversePayment:'payments',reconcile:'cash',taskUpdate:'tasks',campaignRun:'campaigns',campaignPause:'campaigns',approveCredit:'returns'};const before=p.id&&beforeTables[action]?this.get(beforeTables[action],p.id):action==='settings'||action==='automation'?this.settings():null;const result=this.execute(actor,action,p);this.audit(actor,action,result,before);this.store.db.prepare('INSERT INTO idempotency VALUES(?,?,?,?,?)').run(key,actor.id,action,request,JSON.stringify(result));return result})}
+ const cached=this.store.db.prepare('SELECT * FROM idempotency WHERE id=?').get(key) as any;if(cached){requireThat(cached.actor===actor.id&&cached.action===action&&cached.request===request,'Idempotency key was already used with a different request',409);return JSON.parse(cached.response)}const beforeTables:Record<string,string>={inventoryDoc:'stock_docs',purchaseOrder:'purchases',voidBill:'bills',reverseSupplierPayment:'supplier_payments',customer:'customers',customerArchive:'customers',customerRestore:'customers',customerNote:'customers',task:'tasks',dispatchOrder:'orders',deliverOrder:'orders',supplier:'suppliers',product:'products',warehouse:'warehouses',driver:'drivers',staff:'users',confirmOrder:'orders',cancelOrder:'orders',reviseOrder:'orders',dispatch:'trips',completeStop:'stops',closeTrip:'trips',reversePayment:'payments',reconcile:'cash',taskUpdate:'tasks',campaignRun:'campaigns',campaignPause:'campaigns',approveCredit:'returns'};const before=p.id&&beforeTables[action]?this.get(beforeTables[action],p.id):action==='settings'||action==='automation'?this.settings():null;const result=this.execute(actor,action,p);this.audit(actor,action,result,before);this.store.db.prepare('INSERT INTO idempotency VALUES(?,?,?,?,?)').run(key,actor.id,action,request,JSON.stringify(result));return result})}
 
  execute(actor:Row,action:string,p:any):Row {
 
@@ -157,9 +162,9 @@ export class Business {
 
   const subtotal=its.reduce((a:number,i:any)=>a+i.qty*i.rate,0),discount=integer(p.discount||0,'Discount'),charges=integer(p.charges||0,'Charges'),tax=integer(p.tax||0,'Tax');requireThat(discount<=subtotal,'Discount cannot exceed subtotal');const amount=subtotal-discount+charges+tax;
 
-  const override=actor.role==='Owner'&&!!p.overrideReason;requireThat(withinCredit(this,c,amount)||(actor.role==='Owner'&&override)||draft,'Customer credit limit exceeded. Owner approval with a reason is required');
+  const override=actor.role==='Owner'&&!!p.overrideReason;const counterPaid=Math.min(amount,Number(p[PREPAID])||0);requireThat(withinCredit(this,c,amount-counterPaid)||(actor.role==='Owner'&&override)||draft,'Customer credit limit exceeded. Owner approval with a reason is required');
 
-  const o=this.add('orders',{customerId:c.id,number:`SO-${Math.max(1000,...this.all('orders').map(o=>Number(o.number.replace('SO-',''))||1000))+1}`,date:validDate(p.date||today()),deliveryDate:validDate(p.deliveryDate||today()),status:'Draft',subtotal,discount,charges,tax,amount,notes:String(p.notes||''),address:p.address||c.address,terms:c.terms,actorId:actor.id,overrideReason:override?text(p.overrideReason,'Override reason'):null});
+  const o=this.add('orders',{customerId:c.id,number:`SO-${Math.max(1000,...this.all('orders').map(o=>Number(o.number.replace('SO-',''))||1000))+1}`,date:validDate(p.date||today()),deliveryDate:validDate(p.deliveryDate||today()),status:'Draft',subtotal,discount,charges,tax,amount,notes:String(p.notes||''),address:p.address||c.address,terms:c.terms,actorId:actor.id,counterPaid,overrideReason:override?text(p.overrideReason,'Override reason'):null});
 
   for(const i of its)this.add('order_items',{...i,orderId:o.id});
 
@@ -167,6 +172,9 @@ export class Business {
 
  }
 
+ if(action==='checkout')return checkout(this,actor,p);
+ if(action==='dispatchOrder')return dispatchOrder(this,actor,p);
+ if(action==='deliverOrder')return deliverOrder(this,actor,p);
  if(action==='confirmOrder'){this.confirm(p.id,actor);return this.get('orders',p.id)}
 
  if(action==='cancelOrder'){
@@ -310,7 +318,7 @@ export class Business {
 
  if(action==='return'){
 
-  const i=this.get('order_items',p.itemId);const previous=this.all('returns').filter(x=>x.itemId===i.id).reduce((a,x)=>a+x.qty,0),qty=integer(p.qty,'Returned eggs',1);requireThat(qty<=i.delivered-previous,'Return exceeds delivered eggs');const damaged=p.damaged!==false;const r=this.add('returns',{itemId:i.id,orderId:i.orderId,qty,damaged,status:'Recorded',reason:text(p.reason,'Return reason'),date:today()});restore(this,actor,i,qty,damaged?'Quarantined damaged return':'Verified saleable return',r.id,undefined,damaged);return r;
+  const i=this.get('order_items',p.itemId);const previous=this.all('returns').filter(x=>x.itemId===i.id).reduce((a,x)=>a+x.qty,0),qty=integer(p.qty,'Returned eggs',1);requireThat(qty<=i.delivered-previous,'Return exceeds delivered eggs');const damaged=p.damaged!==false;const r=this.add('returns',{itemId:i.id,orderId:i.orderId,qty,damaged,status:'Recorded',reason:text(p.reason,'Return reason'),date:today()});if(!i.untracked)restore(this,actor,i,qty,damaged?'Quarantined damaged return':'Verified saleable return',r.id,undefined,damaged);return r;
 
  }
 
@@ -320,10 +328,10 @@ export class Business {
 
  }
 
- confirm(id:string,actor:Row){const o=this.get('orders',id);requireThat(o.status==='Draft','Only draft orders can be confirmed');const c=this.get('customers',o.customerId);requireThat(c.active!==false,'Customer is inactive');requireThat(withinCredit(this,c,o.amount)||o.overrideReason,'Customer credit limit exceeded');for(const i of this.all('order_items').filter(x=>x.orderId===id)){const product=this.get('products',i.productId);checkLocation(product,this.get('warehouses',i.warehouseId));
+ confirm(id:string,actor:Row){const o=this.get('orders',id);requireThat(o.status==='Draft','Only draft orders can be confirmed');const c=this.get('customers',o.customerId);requireThat(c.active!==false,'Customer is inactive');requireThat(withinCredit(this,c,o.amount-(o.counterPaid||0))||o.overrideReason,'Customer credit limit exceeded');for(const i of this.all('order_items').filter(x=>x.orderId===id)){const product=this.get('products',i.productId);checkLocation(product,this.get('warehouses',i.warehouseId));
     if(product.stockId&&product.stockId!==product.id)checkLocation(this.get('products',product.stockId),this.get('warehouses',i.warehouseId));
     requireThat(product.active!==false,'Finish setting up '+product.name+' in Product Masters before confirming');
-    requireThat((product.conversion||1)===(i.conversion||1),'Pack conversion changed. Revise this draft.');requireThat(this.get('products',i.productId).active!==false&&this.get('warehouses',i.warehouseId).active!==false&&this.stock(i.stockId||i.productId,i.warehouseId).available>=i.qty*(i.conversion||1),'Insufficient available stock for '+this.get('products',i.productId).name);this.add('reservations',{itemId:i.id,remaining:i.qty,original:i.qty});writeMove(this.store,actor,{productId:i.stockId||i.productId,warehouseId:i.warehouseId,qty:0,type:'Reservation',ref:o.number,reserveDelta:i.qty*(i.conversion||1),itemId:i.id,orderId:o.id})}this.update('orders',id,{status:'Confirmed'});this.add('invoices',{customerId:o.customerId,orderId:id,number:`INV-${1001+this.all('invoices').length}`,amount:o.amount,credit:0,date:o.date,due:addDays(o.date,c.terms||0),status:'Finalized',businessName:this.settings().name,customerName:c.name,customerAddress:o.address,items:this.all('order_items').filter(x=>x.orderId===id),subtotal:o.subtotal,discount:o.discount,charges:o.charges,tax:o.tax});for(const t of this.all('tasks').filter(x=>x.customerId===c.id&&!['Closed','Order Created'].includes(x.status)))this.update('tasks',t.id,{status:'Order Created',outcome:'Order '+o.number+' placed',closedAt:new Date().toISOString()});this.update('customers',c.id,{nextExpected:addDays(o.date,this.reorderInterval(c))});this.notify('order',c.id,`Order ${o.number} confirmed: ₹${(o.amount/100).toFixed(2)}. Delivery ${o.deliveryDate}.`,'order:'+id)}
+    requireThat((product.conversion||1)===(i.conversion||1),'Pack conversion changed. Revise this draft.');const track=this.tracked(i.stockId||i.productId,i.warehouseId);requireThat(this.get('products',i.productId).active!==false&&this.get('warehouses',i.warehouseId).active!==false&&(!track||this.stock(i.stockId||i.productId,i.warehouseId).available>=i.qty*(i.conversion||1)),'Insufficient available stock for '+this.get('products',i.productId).name);if(!track){this.update('order_items',i.id,{untracked:true});continue}this.add('reservations',{itemId:i.id,remaining:i.qty,original:i.qty});writeMove(this.store,actor,{productId:i.stockId||i.productId,warehouseId:i.warehouseId,qty:0,type:'Reservation',ref:o.number,reserveDelta:i.qty*(i.conversion||1),itemId:i.id,orderId:o.id})}this.update('orders',id,{status:'Confirmed'});this.add('invoices',{customerId:o.customerId,orderId:id,number:`INV-${1001+this.all('invoices').length}`,amount:o.amount,credit:0,date:o.date,due:addDays(o.date,c.terms||0),status:'Finalized',businessName:this.settings().name,customerName:c.name,customerAddress:o.address,items:this.all('order_items').filter(x=>x.orderId===id),subtotal:o.subtotal,discount:o.discount,charges:o.charges,tax:o.tax});for(const t of this.all('tasks').filter(x=>x.customerId===c.id&&!['Closed','Order Created'].includes(x.status)))this.update('tasks',t.id,{status:'Order Created',outcome:'Order '+o.number+' placed',closedAt:new Date().toISOString()});this.update('customers',c.id,{nextExpected:addDays(o.date,this.reorderInterval(c))});this.notify('order',c.id,`Order ${o.number} confirmed: ₹${(o.amount/100).toFixed(2)}. Delivery ${o.deliveryDate}.`,'order:'+id)}
 
  postPayment(p:any){const c=this.get('customers',p.customerId);if(p.reference)requireThat(!this.all('payments').some(x=>x.reference===p.reference&&x.method===(p.method||'Cash')&&!x.reversed),'A payment with this reference already exists',409);const pay=this.add('payments',{customerId:c.id,amount:integer(p.amount,'Payment amount',1),date:validDate(p.date||today()),method:validMethod(p.method),reference:String(p.reference||''),notes:String(p.notes||''),reversed:false});if(p.allocations)this.allocate(pay,p.allocations);else if(p.invoiceId&&p.allocate!==false){const invoice=this.get('invoices',p.invoiceId);requireThat(invoice.customerId===c.id,'Selected invoice belongs to another customer');const balance=this.invoiceBalance(invoice);requireThat(balance>0,'Selected invoice is already paid. Choose another invoice or record an advance.');this.allocate(pay,[{invoiceId:invoice.id,amount:Math.min(pay.amount,balance)}])}else if(p.allocate!==false){let left=pay.amount;const allocations:any[]=[];for(const inv of this.all('invoices').filter(x=>x.customerId===c.id).sort((a,b)=>a.date.localeCompare(b.date))){const amount=Math.min(left,this.invoiceBalance(inv));if(amount>0){allocations.push({invoiceId:inv.id,amount});left-=amount}}this.allocate(pay,allocations)}this.notify('payment',c.id,`Payment received: ₹${(pay.amount/100).toFixed(2)}. Thank you. Ref ${pay.reference||pay.id.slice(0,8)}.`,'payment:'+pay.id);return pay}
 
@@ -358,7 +366,7 @@ export class Business {
   data.stock=data.products.map(p=>{
     const qty=aggregate(p.id);
     const inventoryCost=inventoryMoves.filter(m=>m.productId===p.id).reduce((n,m)=>n+m.qty*(m.costPaise||0),0);
-    return {...p,...qty,costPaise:qty.onHand>0?Math.round(inventoryCost/qty.onHand):p.costPaise,locations:data.warehouses.map(w=>({...w,...aggregate(p.id,w.id)}))};
+    return {...p,...qty,costPaise:qty.onHand>0?Math.round(inventoryCost/qty.onHand):p.costPaise,locations:data.warehouses.map(w=>({...w,...aggregate(p.id,w.id),tracked:inventoryMoves.some(m=>m.productId===p.id&&m.warehouseId===w.id)}))};
   });
 
   if(view('settings'))data.imports=this.store.db.prepare(`SELECT data FROM imports ORDER BY ${this.store.order} DESC LIMIT 5`).all().map((r:any)=>JSON.parse(r.data));

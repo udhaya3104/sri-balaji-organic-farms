@@ -29,7 +29,6 @@ test('Client import is repeatable, preserves provenance and does not generate hi
  assert.equal(s.all('products').filter(x=>x.active).length,3);
  assert.equal(s.get('products','white30').barcode,'0679723020925');
  assert.throws(()=>cmd('stock',{...open,verified:false}));
- assert.throws(()=>cmd('order',order));
  for(const table of ['orders','movements','invoices','payments'])assert.equal(s.all(table).length,0);
  assert.equal(cmd('order',{...order,draft:true}).status,'Draft');
  assert.equal(s.all('reservations').length,0);

@@ -24,6 +24,7 @@ export function WorkspacePage(p:Props) {
  if(customerPaths.includes(item.path))return <React.Suspense fallback={<p role="status">Loading customers…</p>}><CustomerWorkspace {...p}/></React.Suspense>;
  if(purchasePaths.includes(item.path))return <React.Suspense fallback={<p role="status">Loading purchases…</p>}><PurchaseWorkspace {...p}/></React.Suspense>;
  if(item.path==='masters/products')return <ProductMasters {...p}/>;
+ if(page==='deliveries'&&w.settings.mode==='Client records')return <ClientPOS {...p}/>;
  if(page==='orders'&&p.params.get('view')!=='history'&&!p.params.has('status'))return w.settings.mode==='Client records'?<ClientPOS {...p}/>:<PointOfSale {...p}/>;
  if(item.path==='settings/audit')return <AuditLog {...p}/>;
  if(item.path==='purchases/receipts')return <PurchaseReceipts {...p}/>;
@@ -44,7 +45,7 @@ export function WorkspacePage(p:Props) {
  return <Page {...p}/>;
 }
 const writable=(w:Workspace,m:string)=>w.permissions.write.includes(m);
-function customerCell(w:Workspace,id:string){const c=byId(w.customers,id);return <div className="person-cell"><Avatar name={c?.name||'Customer'} index={Math.max(0,w.customers.indexOf(c))}/><span><b>{c?.name||'Customer'}</b><small>{c?.area||'Contact restricted'}</small></span></div>}
+function customerCell(w:Workspace,id:string){const c=byId(w.customers,id);return <div className="person-cell"><Avatar name={c?.name||'Customer'} index={Math.max(0,w.customers.indexOf(c))}/><span><b>{c?.name||'Customer'}</b><small>{[c?.code,c?.phone,c?.area].filter(Boolean).join(' · ')}</small></span></div>}
 export function orderRows(w:Workspace){return w.orders.map((o:RecordData)=>({...o,customerName:byId(w.customers,o.customerId)?.name,qty:w.order_items.filter((i:RecordData)=>i.orderId===o.id).reduce((n:number,i:RecordData)=>n+i.qty,0),payment:(()=>{const inv=byId(w.invoices,w.invoices.find((i:RecordData)=>i.orderId===o.id)?.id);return !inv?'—':inv.balance===0?'Paid':inv.paid>0?'Partially paid':inv.due<w.today?'Overdue':'Unpaid'})()})).sort((a:RecordData,b:RecordData)=>b.date.localeCompare(a.date)||b.createdAt.localeCompare(a.createdAt))}
 function Dashboard(p:Props){const {w,navigate,inspect}=p,m=w.metrics;
  const balances=w.stock.filter(r=>r.onHand||r.reserved).map(r=>({...r,unit:r.baseUnit||'units'}));

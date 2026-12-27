@@ -24,7 +24,7 @@ function locationState(){
 }
 function App(){const [route,setRoute]=useState(locationState),[boot,setBoot]=useState<any>(null),[w,setW]=useState<Workspace|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[auth,setAuth]=useState(false),[authNotice,setAuthNotice]=useState(''),[form,setForm]=useState<FormRequest|null>(null),[detail,setDetail]=useState<{type:string;record:RecordData}|null>(null),[menu,setMenu]=useState(false),[q,setQ]=useState(''),[toast,setToast]=useState<{text:string;error?:boolean}|null>(null),[range,setRange]=useState('month'),[dates,setDates]=useState({from:'',to:''}),[revision,setRevision]=useState(0),[customerForm,setCustomerForm]=useState<FormRequest|null>(null),[notifications,setNotifications]=useState(false);const searchRef=useRef<HTMLInputElement>(null);const {page,params,item,group}=route;
  const stockPage=page==='inventory'||['reports/inventory','reports/wastage','purchases/returns','masters/rules','dashboard',...purchasePaths,...customerPaths].includes(item.path);
- const pos=item.path==='masters/products'||page==='orders'&&params.get('view')!=='history'&&!params.has('status');
+ const pos=item.path==='masters/products'||page==='orders'&&params.get('view')!=='history'&&!params.has('status')||page==='deliveries'&&w?.settings.mode==='Client records';
  const billing=pos;
  const permitted=!!boot?.permissions.includes(page);
  const title=page==='dashboard'?'Dashboard':item.title;

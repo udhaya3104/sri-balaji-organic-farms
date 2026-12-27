@@ -22,6 +22,10 @@ type Group = { title: string; icon: LucideIcon; items: Destination[]; direct?: b
 const planned = (path: string, title: string, page: WorkspaceKey): Destination =>
   ({path, title, page, pending: true});
 
+// POS → Deliveries: dispatch with the vehicle number, then mark delivered (src/app/pos-deliveries.tsx).
+export const deliveries: Destination = {
+  path:'pos/deliveries', title:'Deliveries', page:'deliveries',
+};
 export const navigation: Group[] = [
   {title:'Dashboard', icon:LayoutDashboard, direct:true, items:[
     {path:'dashboard', title:'Business Overview', page:'dashboard'},
@@ -30,6 +34,7 @@ export const navigation: Group[] = [
     {path:'pos/orders', title:'Orders', page:'orders', create:'order'},
     {path:'pos/billing', title:'Billing', page:'orders'},
     {path:'pos/products', title:'Products', page:'orders', create:'order'},
+    deliveries,
   ]},
   {title:'Inventory', icon:Package, items:[
     {path:'inventory/overview', title:'Stock Overview', page:'inventory', create:'stock'},
@@ -130,16 +135,13 @@ export const navigation: Group[] = [
   ]},
 ];
 
-export const deliveries: Destination = {
-  path:'pos/orders/deliveries', title:'Deliveries', page:'deliveries', create:'trip',
-};
 export const destinations = navigation.flatMap(group => group.items);
 // Served by the Purchases workspace (src/app/purchasing.tsx).
 export const purchasePaths = ['purchases/orders','purchases/receipts','purchases/bills','purchases/payments','purchases/history',
   'purchases/suppliers','reports/purchases','reports/suppliers','finance/payables'];
 // Served by the Customers workspace (src/app/customers.tsx).
 export const customerPaths = ['customers/all','customers/follow-ups','customers/history'];
-const byPath = new Map([...destinations, deliveries].map(item => [item.path, item]));
+const byPath = new Map(destinations.map(item => [item.path, item]));
 const aliases: Record<WorkspaceKey, string> = {
   dashboard:'dashboard', orders:'pos/orders', deliveries:deliveries.path,
   inventory:'inventory/overview', purchases:'purchases/orders', suppliers:'purchases/suppliers',
@@ -152,7 +154,7 @@ for (const [key, path] of Object.entries(aliases)) byPath.set(key, byPath.get(pa
 export function resolveRoute(pathname: string) {
   const path = pathname.replace(/^\/+|\/+$/g,'');
   const item = byPath.get(path) ?? byPath.get('dashboard')!;
-  const active = item === deliveries ? byPath.get('orders')! : item;
+  const active = item;
   const group = navigation.find(group => group.items.includes(active))!;
   return {item, active, group, page:item.page};
 }

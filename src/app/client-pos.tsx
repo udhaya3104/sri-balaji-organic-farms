@@ -1,7 +1,9 @@
 import React,{useState,useEffect,useRef} from 'react';
-import {ArrowRight,ArrowLeft,ShoppingCart,Package,Store,X,Trash2,Plus,Undo2,History,Truck,Layers,ReceiptText} from 'lucide-react';
+import {ArrowRight,ArrowLeft,ShoppingCart,Store,X,Trash2,Plus,Undo2,History,Layers} from 'lucide-react';
 import {Billing} from './billing';
-import {Catalogue,PackPicker,Thumb,groups,displayUnit,priceFor,stockFor,sellable,stockState,stateClass} from './catalogue';
+import {Checkout} from './checkout';
+import {PosDeliveries} from './pos-deliveries';
+import {Catalogue,PackPicker,Thumb,groups,displayUnit,priceFor,stockFor,sellable,stockState,stateClass,tracked} from './catalogue';
 import {PosSearch} from './pos-search';
 import {rateFromInput,inputFromRate} from './pos-model';
 import {rupees,type RecordData,type Workspace} from './types';
@@ -63,17 +65,15 @@ export function ClientPOS(p:Props){
  const [search,setSearch]=useState(''),[pick,setPick]=useState(false);
  const [query,filter]=useState(params.get('product')||''),[category,categorySet]=useState('');
  const [warehouse,locate]=useState<string>(restored.warehouse);
- const [tier,rate]=useState(restored.tier),[discount,off]=useState(restored.discount);
- const [busy,lock]=useState(false),[error,warn]=useState('');
+ const [tier,rate]=useState(restored.tier);
+ const [error,warn]=useState('');
  // Rates typed in the cart, as pack rates in paise. They override the selected price list.
  const [rates,setRates]=useState<Record<string,number>>(restored.rates);
- useSavedView('cart',{cart,rates,customerId,warehouse,tier,discount});
- const [checkout,review]=useState(false),[mobile,show]=useState(false);
- const [reviewData,remember]=useState<Record<string,string>>({});
- const [fees,extra]=useState({tax:0,charges:0});
- const key=useRef(crypto.randomUUID()),customerInput=useRef<HTMLDivElement>(null);
+ useSavedView('cart',{cart,rates,customerId,warehouse,tier});
+ const [paying,setPaying]=useState(false),[mobile,show]=useState(false);
+ const customerInput=useRef<HTMLDivElement>(null);
  const writable=w.permissions.write.includes('orders');
- const billing=item.path==='pos/billing',catalogue=item.path==='pos/products';
+ const billing=item.path==='pos/billing',catalogue=item.path==='pos/products',deliveriesTab=item.page==='deliveries';
  const customers:RecordData[]=w.customers.filter((c:RecordData)=>c.active!==false);
  const buyer=customers.find(c=>c.id===customerId);
  const choices=customers.filter(c=>[c.name,c.phone,c.area,c.code].join(' ').toLowerCase().includes(search.trim().toLowerCase())).slice(0,30);
@@ -86,24 +86,29 @@ export function ClientPOS(p:Props){
  const unpriced=lines.filter(l=>!(rateOf(l.product)>0)).map(l=>l.product.family+' ('+displayUnit(l.product)+')');
  const setupPending=lines.filter(l=>!l.product.active).map(l=>l.product.family+' ('+displayUnit(l.product)+')');
  const subtotal=lines.reduce((s,l)=>s+rateOf(l.product)*l.qty,0);
- const reduction=Math.round(subtotal*(Number(discount)||0)/100);
- const total=subtotal-reduction+(checkout?fees.tax+fees.charges:0);
  const locations:RecordData[]=w.warehouses.filter((l:RecordData)=>l.active!==false);
- const due=w.invoices.reduce((s:number,i:RecordData)=>s+(i.customerId===customerId?i.balance:0),0);
  const demand=new Map<string,number>();
  for(const {product:v,qty} of lines){
    const id=v.stockId||v.id;
    demand.set(id,(demand.get(id)||0)+qty*(v.conversion||1));
  }
- const enough=lines.every(({product:v})=>stockFor(w,v,warehouse)>=demand.get(v.stockId||v.id)!);
- const draftOnly=!enough||warehouse==='pending'||setupPending.length>0;
- useEffect(()=>{filter(params.get('product')||'');categorySet('');review(false);show(false);warn('')},[item.path,params.get('product')]);
+ useEffect(()=>{filter(params.get('product')||'');categorySet('');setPaying(false);show(false);warn('')},[item.path,params.get('product')]);
  useEffect(()=>{if(pick)customerInput.current?.querySelector('input')?.focus()},[pick]);
  useEffect(()=>{
    const id=params.get('add'),v=products.find(v=>v.id===id);
    if(v&&sellable(v)&&writable)setCart({[v.id]:Number(params.get('qty'))||1});
  },[params.get('add')]);
- function pickBuyer(id:string){choose(id);setSearch('');setPick(false);warn('');if(id!==customerId){remember({});rate('pricePaise');off('0')}}
+ // Bill an old draft: its customer, items and rates fill the cart; saving the checkout replaces the draft.
+ const [draftId,setDraft]=useState('');
+ useEffect(()=>{
+   const d=(w.orders as RecordData[]).find(o=>o.id===params.get('draft')&&o.status==='Draft');
+   if(!d||!writable)return;
+   const its=(w.order_items as RecordData[]).filter(i=>i.orderId===d.id&&products.some(v=>v.id===i.productId));
+   setCart(Object.fromEntries(its.map(i=>[i.productId,i.qty])));setRates(Object.fromEntries(its.map(i=>[i.productId,i.rate])));
+   choose(d.customerId);setDraft(d.id);warn('');
+ },[params.get('draft')]);
+ const draft=(w.orders as RecordData[]).find(o=>o.id===draftId&&o.status==='Draft');
+ function pickBuyer(id:string){choose(id);setSearch('');setPick(false);warn('');if(id!==customerId)rate('pricePaise')}
  function setQty(id:string,qty:number){
    if(!Number.isSafeInteger(qty)||qty<0||qty>999999)return;
    setCart(old=>{const next={...old};if(!qty)delete next[id];else next[id]=qty;return next});warn('');
@@ -114,31 +119,13 @@ export function ClientPOS(p:Props){
  }
  function add(v:RecordData){
    if(!sellable(v)||!writable)return;
-   if(warehouse!=='pending'&&v.active&&stockFor(w,v,warehouse)<(demand.get(v.stockId||v.id)||0)+(v.conversion||1)){
+   if(warehouse!=='pending'&&v.active&&tracked(w,v,warehouse)&&stockFor(w,v,warehouse)<(demand.get(v.stockId||v.id)||0)+(v.conversion||1)){
     warn('Insufficient available stock for this pack at this location.');return;
    }
    setCart(old=>({...old,[v.id]:Math.min((old[v.id]||0)+1,999999)}));warn('');
  }
- function clear(){remember({});setCart({});setRates({});off('0');extra({tax:0,charges:0});warn('')}
- function changeStage(next:boolean){review(next);show(false);setPick(false);warn('');window.scrollTo(0,0)}
- function proceed(){
-   if(!buyer){show(false);setPick(true);window.scrollTo(0,0);return}
-   changeStage(true);
- }
- async function save(e:React.FormEvent<HTMLFormElement>){
-   e.preventDefault();
-   if(!buyer||!lines.length||busy||missing||unpriced.length)return;
-   const f=Object.fromEntries(new FormData(e.currentTarget));
-   const draft=draftOnly||f.draft==='on';
-   const items=lines.map(({product:v,qty})=>({productId:v.id,qty,warehouseId:warehouse,rate:rateOf(v)}));
-   lock(true);warn('');
-   try{
-     const o=await p.command('order',{...f,counterSale:f.counterSale==='on',customerId:buyer.id,items,draft,discount:reduction,...fees},key.current);
-     if(o.failed){warn('Order was not saved. Check the highlighted message and try again.');return}
-     key.current=crypto.randomUUID();clear();choose('');changeStage(false);
-     navigate('pos/billing','order='+o.id);
-   }finally{lock(false)}
- }
+ function clear(){setCart({});setRates({});setDraft('');warn('')}
+ function reset(){setPaying(false);show(false);setPick(false);warn('')}
  function scan(e:React.KeyboardEvent){
    if(e.key!=='Enter'||!query.trim())return;
    const v=products.find(v=>v.barcode===query.trim()||v.sku===query.trim());
@@ -147,6 +134,7 @@ export function ClientPOS(p:Props){
    if(sellable(v)){add(v);filter('')}else warn(v.name+' needs configuration or is unavailable.');
  }
  const cartPanel=<section className="pos-cart pos-panel">
+   {draft&&<div className="pending-msg cart-draft">Billing draft {draft.number}. Saving the checkout replaces it. <button type="button" onClick={clear}>Not this draft</button></div>}
    <div className="cart-title"><h2><ShoppingCart/>Shopping Cart ({lines.length})</h2><button type="button" onClick={clear} disabled={!lines.length}><Trash2 size={16}/>Clear</button></div>
    <div className="cart-list">
     {!lines.length&&<div className="pos-empty"><ShoppingCart/>Tap a product to add it. For eggs, pick the pack size first.</div>}
@@ -155,47 +143,27 @@ export function ClientPOS(p:Props){
    </div>
    <div className="cart-totals">
      <div>Subtotal<b>{rupees(subtotal)}</b></div>
-     <div><label>Discount <input aria-label="Discount percent" type="number" min="0" max="100" value={discount} onFocus={e=>e.target.select()} onChange={e=>{if(+e.target.value>=0&&+e.target.value<=100)off(e.target.value)}}/> %</label><em>− {rupees(reduction)}</em></div>
-     <div className="pos-total">Grand Total<span aria-live="polite">{rupees(total)}</span></div>
+     <div className="pos-total">Total<span aria-live="polite">{rupees(subtotal)}</span></div>
      {unpriced.length>0&&<div className="pending-msg rate-needed" role="status">Enter a rate for {unpriced.join(', ')}.</div>}
-     {lines.length>0&&draftOnly&&<div className="pending-msg">{setupPending.length?setupPending.join(', ')+(setupPending.length===1?' still needs':' still need')+' setup in Product Masters, so this order saves as a draft.':'Draft only until stock is confirmed at this location.'}</div>}
-     <button className="pos-primary" onClick={proceed} disabled={!lines.length||!writable||missing||unpriced.length>0}>{!buyer?'Choose customer':'Proceed to Checkout'}<ArrowRight size={18}/></button>
+     {setupPending.length>0&&<div className="pending-msg">{setupPending.join(', ')+(setupPending.length===1?' still needs':' still need')+' its unit set in Product Masters before it can be billed.'}</div>}
+     <p className="cart-next">Next: customer, delivery and payment in one step.</p>
+     <button className="pos-primary" onClick={()=>{show(false);setPick(false);setPaying(true)}} disabled={!lines.length||!writable||missing||unpriced.length>0||setupPending.length>0}>Checkout<ArrowRight size={18}/></button>
    </div>
  </section>;
  const args={...p,products,families,selected,select,add,cart,warehouse,tier,query,filter,category,categorySet,scan};
  return <div className="pos client-pos">
    <div className="pos-title">
-    <div className="pos-heading"><h1>{billing?'Billing & Invoices':catalogue?'Products & Prices':checkout?'Review order':'Create Order'}</h1>
-     <p>{billing?'Every bill, draft and payment, with filters.':catalogue?'Price list and stock for each pack. Sell from Orders.':'Pick products, set rates and save the bill.'}</p></div>
+    <div className="pos-heading"><h1>{billing?'Billing & Invoices':catalogue?'Products & Prices':deliveriesTab?'Deliveries':'Create Order'}</h1>
+     <p>{billing?'Every bill and payment, with filters.':catalogue?'Price list and stock for each pack. Sell from Orders.':deliveriesTab?'Dispatch orders with the vehicle number, then mark them delivered.':'Pick products and quantities, then Checkout.'}</p></div>
     <div className="cat-actions">
-     {billing&&writable&&<button className="pos-primary" onClick={()=>{if(lines.length&&!window.confirm('Clear this cart and start a new bill?'))return;clear();pickBuyer('');navigate('orders')}}><Plus/>New Bill</button>}
+     {(billing||deliveriesTab)&&writable&&<button className="pos-primary" onClick={()=>navigate('orders')}><Plus/>New sale</button>}
      {catalogue&&w.permissions.view.includes('settings')&&<button className="pos-outline" onClick={()=>navigate('masters/products')}><Layers size={19}/>Product Masters</button>}
-     {!billing&&!catalogue&&!checkout&&<><button onClick={()=>navigate('orders','view=history')}><History size={18}/>Order history</button>{w.permissions.view.includes('deliveries')&&<button onClick={()=>navigate('deliveries')}><Truck size={18}/>Deliveries</button>}</>}
+     {!billing&&!catalogue&&!deliveriesTab&&<button onClick={()=>navigate('orders','view=history')}><History size={18}/>Order history</button>}
     </div>
-    <nav aria-label="Point of sale">{['Orders','Billing','Products'].map(label=><button disabled={busy} key={label} aria-current={item.title===label?'page':undefined} onClick={()=>{changeStage(false);navigate('pos/'+label.toLowerCase())}}>{label}</button>)}</nav>
+    <nav aria-label="Point of sale">{['Orders','Billing','Products',...(w.permissions.view.includes('deliveries')?['Deliveries']:[])].map(label=><button key={label} aria-current={item.title===label?'page':undefined} onClick={()=>{reset();navigate('pos/'+label.toLowerCase())}}>{label}</button>)}</nav>
    </div>
    {error&&<div className="pos-warning" role="alert">{error}</div>}
-   {billing?<Billing {...p}/>:catalogue?<Catalogue w={w} warehouse={warehouse} tier={tier} products={products} navigate={navigate}/>:checkout&&buyer?
-    <form className="review-order pos-panel" onSubmit={save} onChange={e=>{const t=e.target;if(t instanceof HTMLInputElement&&t.name)remember(old=>({...old,[t.name]:t.type==='checkbox'?(t.checked?'1':''):t.value}))}}>
-     <div className="review-head"><button type="button" disabled={busy} onClick={()=>changeStage(false)}><ArrowLeft size={18}/>Edit cart</button><b>1. Cart　 /　 2. Review　 /　 3. Billing</b></div>
-     <h2>{buyer.name}</h2><p>{buyer.phone}　 Outstanding {rupees(due)}　 {buyer.terms==null?'Credit terms pending':buyer.terms+' days credit'}</p>
-     <div className="review-fields">
-      <label>Order date<input type="date" name="date" required defaultValue={reviewData.date||w.today}/></label>
-      <label>Delivery date<input type="date" name="deliveryDate" required defaultValue={reviewData.deliveryDate||w.today}/></label>
-      <label>Delivery address<input name="address" defaultValue={reviewData.address??buyer.address} required={!draftOnly}/></label>
-     </div>
-     {lines.map(({product:v,qty})=><div className="review-line" key={v.id}><Thumb product={v}/><b>{v.family}<small>{displayUnit(v)}</small></b><span>{qty} × {rupees(rateOf(v))}</span><b>{rupees(qty*rateOf(v))}</b></div>)}
-     <div className="review-fields">
-      <label>Discount<input readOnly value={rupees(reduction)}/></label>
-      {(['charges','tax'] as const).map(k=><label key={k}>{k==='tax'?'Tax':'Additional charges'} (₹)<input type="number" min="0" step=".01" defaultValue={fees[k]/100} onChange={e=>extra({...fees,[k]:Math.round(+e.target.value*100)})}/></label>)}
-     </div>
-     <label>Notes<input name="notes" defaultValue={reviewData.notes}/></label>
-     {!draftOnly&&w.user.role==='Owner'&&<label>Credit override reason, if required<input name="overrideReason" defaultValue={reviewData.overrideReason}/></label>}
-     <div className="pos-total bill-between">Grand Total<span>{rupees(total)}</span></div>
-     {!draftOnly&&<label><input type="checkbox" name="counterSale" defaultChecked={!!reviewData.counterSale}/> Counter sale · hand over now and deduct stock</label>}
-     {draftOnly?<p>Opening stock is pending or insufficient. A draft creates no invoice or reservation.</p>:<label><input type="checkbox" name="draft" defaultChecked={!!reviewData.draft}/> Save as draft</label>}
-     <button className="pos-primary" type="submit" disabled={busy||missing||unpriced.length>0}><ReceiptText size={18}/>{busy?'Saving…':draftOnly?'Save draft':'Save order'}</button>
-    </form>:<>
+   {billing?<Billing {...p}/>:catalogue?<Catalogue w={w} warehouse={warehouse} tier={tier} products={products} navigate={navigate}/>:deliveriesTab?<PosDeliveries w={w} command={p.command} form={form}/>:<>
     <div className="sales-options">
       <div className="pos-picker" ref={customerInput} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setPick(false)}} onFocus={()=>setPick(true)} onClick={e=>{if(e.target instanceof HTMLInputElement)setPick(true)}}
        onKeyDown={e=>{if(e.key==='Escape')setPick(false);if(e.key==='Enter'&&choices.length&&e.target instanceof HTMLInputElement)pickBuyer(choices[0].id)}}>
@@ -206,7 +174,7 @@ export function ClientPOS(p:Props){
       <select aria-label="Stock location" value={warehouse} onChange={e=>locate(e.target.value)}>{!locations.length&&<option value="pending">Stock pending</option>}{locations.map(l=><option key={l.id} value={l.id}>{l.name}</option>)}</select>
       <select aria-label="Selling rate" value={tier} onChange={e=>rate(e.target.value)}>{['Selling','Retail','Wholesale','Distributor','Franchise'].map((s,n)=><option key={s} value={n?s.toLowerCase()+'Paise':'pricePaise'}>{s} rate</option>)}</select>
     </div>
-    {buyer&&<button className="pos-customer" onClick={()=>setPick(true)}><span className="store-icon"><Store/></span><span className="customer-copy"><b>{buyer.name} · {buyer.code||buyer.phone}</b><span>{buyer.phone}　 {buyer.terms==null?'Credit terms pending':buyer.terms+' days credit'}</span></span><span className="pos-due">Outstanding<em>{rupees(due)}</em></span>Change</button>}
+    {buyer&&<button className="pos-customer" onClick={()=>setPick(true)}><span className="store-icon"><Store/></span><span className="customer-copy"><b>{buyer.name} · {buyer.code||buyer.phone}</b><span>{buyer.phone}{buyer.area?'　 '+buyer.area:''}</span></span><span className="pos-due">Owes<em>{rupees(w.invoices.reduce((s:number,i:RecordData)=>s+(i.customerId===buyer.id?i.balance||0:0),0))}</em></span>Change</button>}
     {tier!=='pricePaise'&&<p>Products without a configured rate use their selling price.</p>}
     <div className={'pos-layout'+(mobile?' mobile-review':'')}>
       <section className="pos-panel pos-catalog">
@@ -234,7 +202,9 @@ export function ClientPOS(p:Props){
       </section>
       <div className="cart-desktop">{mobile&&<button onClick={()=>show(false)}><ArrowLeft/>Continue shopping</button>}{cartPanel}</div>
     </div>
-    {!mobile&&<div className="pos-mobile-bar"><span>{rupees(total)}<span>{lines.length} items</span></span><button onClick={()=>{show(true);window.scrollTo(0,0)}}>View Cart <ArrowRight size={16}/></button></div>}
+    {!mobile&&<div className="pos-mobile-bar"><span>{rupees(subtotal)}<span>{lines.length} items</span></span><button onClick={()=>{show(true);window.scrollTo(0,0)}}>View Cart <ArrowRight size={16}/></button></div>}
    </>}
+   {paying&&<div className="iv pu cu"><Checkout w={w} command={p.command} form={form} warehouse={warehouse} customerId={customerId} setCustomer={pickBuyer}
+    lines={lines.map(({product:v,qty})=>({v,qty,rate:rateOf(v)}))} replacesDraft={draft&&draft.customerId===customerId?draft.id:''} onSaved={()=>{clear();choose('')}} onClose={()=>setPaying(false)}/></div>}
  </div>;
 }

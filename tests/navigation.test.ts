@@ -25,7 +25,8 @@ test('Legacy links keep their API permissions, including dispatch under POS Orde
   }
   assert.equal(resolveRoute('/').page,'dashboard');
   assert.equal(resolveRoute('deliveries').item,deliveries);
-  assert.equal(resolveRoute(deliveries.path).active,resolveRoute('orders').item);
+  assert.equal(resolveRoute(deliveries.path).active,deliveries);
+  assert.equal(resolveRoute(deliveries.path).group.title,'POS');
   assert.equal(resolveRoute('orders').group.title,'POS');
 });
 

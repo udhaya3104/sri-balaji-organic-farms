@@ -386,6 +386,11 @@ export function finishSale(b:Business,a:Row,id:string){
  const order=b.get('orders',id);
  requireThat(order.status==='Confirmed','Already fulfilled or unconfirmed sale');
  for(const i of b.all('order_items').filter(i=>i.orderId===id)){
+  if(i.untracked){
+   requireThat(!b.all('stops').some(x=>x.itemId===i.id),'An existing trip or dispatch is linked');
+   b.update('order_items',i.id,{delivered:i.qty});
+   continue;
+  }
   const r=b.reservation(i.id);
   requireThat(r&&r.remaining===i.qty&&!b.all('stops').some(x=>x.itemId===i.id),'An existing trip or dispatch is linked');
   consume(b,a,i,i.qty,'POS sale',order.number);
