@@ -8,9 +8,8 @@ import {bills,filterBills,matchesStatus,noFilters,periods,readFilters,sortBills,
 import {useSavedView} from './views';
 import {dateLabel,rupees,type RecordData} from './types';
 import type {Props} from './pages';
-import {api} from './api';
+import {PrintBill,printBill,billPage} from './print-bill';
 
-const printPath=(b:Bill)=>api('/api/invoices/'+b.id+'/print');
 const time=(b:Bill)=>b.createdAt?new Date(b.createdAt).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit'}):'';
 const label=(b:Bill)=>b.overdue?'Overdue':b.status;
 const chip=(b:Bill)=><span className={'bill-chip '+label(b)}>{label(b)}</span>;
@@ -128,7 +127,7 @@ export function Billing({w,params,form,inspect,navigate}:Props){
           onClick={()=>{form({type:'payment',customerId:b.customerId,invoiceId:b.id})}}><Wallet size={17}/>Record payment</button>}
         <div className="bill-buttons">
           {b.kind==='draft'?b.order&&<><button className="pos-outline" onClick={()=>inspect('order',b.order!)}><ClipboardList size={18}/>Order details</button>{w.permissions.write.includes('orders')&&<button className="pos-primary" onClick={()=>navigate('pos/orders','draft='+b.order!.id)}><ReceiptText size={18}/>Bill this draft</button>}</>:
-          <a className="pos-outline" href={printPath(b)} target="_blank" rel="noreferrer"><Printer size={18}/>Print Invoice</a>}
+          <PrintBill invoiceId={b.id} className="pos-outline"/>}
           {b.kind==='invoice'&&w.permissions.write.includes('whatsapp')&&<button className="pos-primary" disabled={!canShare}
             title={canShare?'Preview a simulated WhatsApp message':'Customer is paused, opted out or inactive'}
             onClick={()=>{form({type:'message',customerId:b.customerId,message})}}><MessageCircle size={18}/>Share on WhatsApp</button>}
@@ -184,7 +183,7 @@ export function Billing({w,params,form,inspect,navigate}:Props){
             <strong>{rupees(b.amount)}</strong><span>{b.method}</span>{chip(b)}
             <div className="bill-actions" onClick={e=>e.stopPropagation()}>
               <button aria-label={'View '+(b.number||b.orderNumber)} onClick={()=>view(b)}><Eye size={19}/></button>
-              {b.kind==='invoice'?<a href={printPath(b)} target="_blank" rel="noreferrer" aria-label={'Print '+b.number}><Printer size={18}/></a>:<span/>}
+              {b.kind==='invoice'?<button aria-label={'Print '+b.number} title={'Print '+b.number} onClick={()=>printBill(b.id).catch(()=>window.open(billPage(b.id),'_blank','noopener'))}><Printer size={18}/></button>:<span/>}
               {b.order&&<button aria-label={'Order details for '+(b.number||b.orderNumber)} title="Order details and actions" onClick={()=>{select(b.id);inspect('order',b.order!)}}><Ellipsis size={20}/></button>}
             </div>
           </div>)}

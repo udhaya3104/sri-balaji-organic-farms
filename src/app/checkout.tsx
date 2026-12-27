@@ -3,11 +3,11 @@
 // (the rest goes on the customer's account) or all on credit.
 import React,{useMemo,useRef,useState} from 'react';
 import {ShoppingCart,Store,Search,Plus,Truck,ShoppingBag,Banknote,Smartphone,Landmark,NotebookPen,Check,AlertTriangle,
- Printer,MessageCircle,ReceiptText,Pencil,Info} from 'lucide-react';
+ MessageCircle,ReceiptText,Pencil,Info} from 'lucide-react';
 import {Btn,Modal,money} from './kit';
 import {Thumb,displayUnit} from './catalogue';
 import {waNumber} from './customer-model';
-import {api} from './api';
+import {PrintBill} from './print-bill';
 import {dateLabel,type Command,type RecordData,type Workspace} from './types';
 import './checkout.css';
 
@@ -191,7 +191,7 @@ function Success({w,done,onClose}:{w:Workspace;done:{order:RecordData;lines:Chec
   ...done.lines.map(l=>`${l.qty} × ${l.v.family} (${displayUnit(l.v)}) = ${money(l.qty*l.rate)}`),
   `Total ${money(o.amount)}`,o.paidNow?`Paid ${money(o.paidNow)} (${o.payMethod})`:'',o.onCredit?`On credit ${money(o.onCredit)}`:'',`Thank you!`].filter(Boolean).join('\n');
  return <Modal title="Bill saved" Icon={ReceiptText} desc={`${o.invoiceNumber} · ${o.number}`} onClose={onClose}
-  actions={<><a className="iv-btn" href={api('/api/invoices/'+o.invoiceId+'/print')} target="_blank" rel="noreferrer"><Printer size={18}/> Print bill</a>
+  actions={<><PrintBill invoiceId={o.invoiceId}/>
    {c.phone&&<a className="iv-btn" href={`https://wa.me/${waNumber(c.phone)}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer"><MessageCircle size={18}/> WhatsApp</a>}
    <Btn primary icon={Plus} onClick={onClose}>New sale</Btn></>}>
   <div className="co co-done co-narrow">

@@ -19,6 +19,22 @@ What a customer owes shows in Customers (All Customers → To collect, and the p
 
 A credit limit, when set on a customer, applies only to the part left unpaid. Over the limit the popup says how much to collect now; the owner may allow it with a reason.
 
+## Printing the bill
+
+**Print bill** (in the popup after Save bill, and in Billing) prints a receipt slip for a thermal receipt printer. The print dialog opens over the POS; no new tab.
+
+- **Paper**: the small menu next to Print bill chooses **80 mm** or **58 mm**. Each counter remembers its own choice.
+- **What the slip shows**: the farm logo in black, the name, address, phone and FSSAI licence number; bill number, date and time, order number; customer, code and phone; *Taken at the counter* or the delivery address and date (with vehicle once dispatched); each item as quantity × rate = amount; item and egg counts; subtotal, discount, charges and tax; the total; each payment with its method and reference; a **PAID**, **BALANCE DUE** or **ON CREDIT** stamp; the customer's total dues across all bills; who billed it.
+- Everything prints in black only, because thermal printers cannot print grey or colour.
+
+### Setting up the counter PC (once)
+
+1. Install the printer's Windows driver and make it the **default printer**. In its *Printing preferences*, choose the 80 mm (or 58 mm) roll paper. If the driver has a *cut after each page* option, turn it on.
+2. In Chrome's print dialog the first time: printer = the receipt printer, **Margins: None**, Scale: Default. Chrome remembers these.
+3. **To print with no dialog at all**, start Chrome with kiosk printing: right-click the Chrome shortcut → Properties → *Target*, add ` --kiosk-printing` after `chrome.exe"` → OK. Close every Chrome window and open it again from that shortcut. Print bill now goes straight to the default printer.
+
+The slip can also be opened on its own (Billing → the bill → *Open the bill* if printing fails); it shows a preview with 80 mm / 58 mm and Print buttons.
+
 ## Deliveries
 
 Orders billed with *Deliver to customer* appear under **POS → Deliveries**:
@@ -52,4 +68,4 @@ Orders saved as drafts by the earlier POS are listed under Billing → Drafts. *
 
 ## Code
 
-`backend/checkout.ts` (checkout, dispatch, delivered), `backend/service.ts` (credit check on the unpaid part, stock checked once tracked), `src/app/checkout.tsx` (the popup), `src/app/pos-deliveries.tsx` (Deliveries tab), `src/app/client-pos.tsx` (the till). Tests: `tests/checkout.test.ts`.
+`backend/checkout.ts` (checkout, dispatch, delivered), `backend/service.ts` (credit check on the unpaid part, stock checked once tracked), `src/app/checkout.tsx` (the popup), `src/app/pos-deliveries.tsx` (Deliveries tab), `src/app/client-pos.tsx` (the till), `backend/receipt.ts` (the printed slip), `src/app/print-bill.tsx` (Print bill and paper width). Tests: `tests/checkout.test.ts`, `tests/http.test.ts` (the slip).

@@ -20,7 +20,9 @@ test('HTTP workflow: session, CSRF, create customer/order/payment, export, deep 
   const snapshot=await (await req('/api/workspace?page=orders')).json() as any;const inv=snapshot.invoices.find((i:any)=>i.orderId===order.body.result.id);assert.ok(inv);assert.equal(inv.balance,390000);
   const key=randomUUID(),payment={customerId:c.id,amount:100000,method:'UPI'};const paid=await command('payment',payment,key);assert.equal(paid.status,200);const retried=await command('payment',payment,key);assert.equal(retried.body.result.id,paid.body.result.id);
   const updated=await (await req('/api/workspace?page=payments')).json() as any;assert.equal(updated.invoices.find((i:any)=>i.id===inv.id).balance,290000);
-  const print=await req('/api/invoices/'+inv.id+'/print');assert.equal(print.status,200);assert.match(await print.text(),/FINALIZED INVOICE/);
+  const print=await req('/api/invoices/'+inv.id+'/print');assert.equal(print.status,200);const slip=await print.text();
+  for(const text of ['HTTP Test Customer','TOTAL','₹3,900.00','Paid · UPI','1,000.00','BALANCE DUE','₹2,900.00','width:80mm','src="/print.js"','id="print-invoice"','data:image/png;base64,'])assert.ok(slip.includes(text),'receipt shows '+text);
+  const embedded=await (await req('/api/invoices/'+inv.id+'/print?embed=1&paper=58')).text();assert.ok(embedded.includes('width:58mm')&&embedded.includes('₹2,900.00'));assert.ok(!embedded.includes('<script')&&!embedded.includes('class="bar"'),'the embedded slip has no script or toolbar');
   const exp=await req('/api/export?kind=orders&ids='+order.body.result.id);assert.equal(exp.status,200);assert.match(exp.headers.get('content-type')!,/text\/csv/);
   await req('/api/demo/switch','POST',{userId:'warehouse'});const noFinance=await command('payment',{customerId:c.id,amount:1,method:'Cash'});assert.equal(noFinance.status,403);assert.equal((await req('/api/workspace?page=payments')).status,403);assert.equal((await req('/api/export?kind=payments')).status,403);
   const warehouse=await (await req('/api/workspace?page=inventory')).json() as any;assert.equal(warehouse.payments.length,0);assert.equal(warehouse.metrics.collected,null);

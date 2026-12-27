@@ -1,0 +1,11 @@
+/* Print bill + paper width, joined as one control. */
+.print-bill{display:inline-flex;align-items:stretch;flex-wrap:wrap;position:relative}
+.print-bill>button{display:inline-flex;align-items:center;gap:7px;border-top-right-radius:0!important;border-bottom-right-radius:0!important}
+html .print-bill>select.pb-paper{width:auto;max-width:none;min-height:0;margin:0;appearance:none;-webkit-appearance:none;border:1px solid #285730;border-left:1px dashed #9db59f;border-radius:0 9px 9px 0;
+ background:#fffdf8 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23285730' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 8px center;
+ padding:0 24px 0 9px;font-size:12px;font-weight:700;color:#285730;cursor:pointer}
+html .print-bill>select.pb-paper:focus-visible{outline:3px solid #d89c63;outline-offset:2px}
+.print-bill>small{flex-basis:100%;margin-top:6px;color:#b3413a;font-size:12px;line-height:1.35}
+.print-bill>small a{color:#285730;font-weight:700;text-decoration:underline}
+.bill-buttons .print-bill{flex:1 auto}
+.bill-buttons .print-bill>button{flex:1 auto}
