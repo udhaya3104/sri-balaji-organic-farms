@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import read from 'read-excel-file/node';
 import {Store,requireThat,type Row} from './db.ts';
+import {canSignIn} from './auth.ts';
 
 const headers='productId name description basePrice price category tag attributes discount offerPrice stockQuantity unit GSTPercent GSTInc status'.split(' ');
 const blank=(v:any)=>v==null||String(v).trim()===''||String(v).trim()==='--'?null:v;
@@ -23,8 +24,29 @@ export function usePackPhotos(store:Store){
   });
   return changed;
 }
+// The client database began as a copy of the demo, which carried six sample team members
+// (no mobile, no password). The owner adds the real team, so the samples go: deleted when nothing
+// refers to them, otherwise switched off so their history keeps a name.
+const SAMPLE_TEAM:Record<string,string>={sales:'Divya',warehouse:'Selvam',accounts:'Revathi',dispatch:'Naveen',purchase:'Murugan',support:'Priya'};
+export function removeSampleTeam(store:Store){
+  if(store.db.prepare('SELECT version FROM migrations WHERE version=5').get())return {removed:0,inactive:0};
+  let removed=0,inactive=0;
+  store.tx(()=>{
+    const hasPassword=canSignIn(store);
+    const used=new Set<string>();
+    for(const t of ['orders','payments','expenses','audits','cash_book'])for(const r of store.all(t))if(r.actorId)used.add(r.actorId);
+    for(const u of store.all('users')){
+      if(SAMPLE_TEAM[u.id]!==u.name||u.phone||hasPassword.has(u.id)||!String(u.email||'').endsWith('.invalid'))continue;
+      if(used.has(u.id)){if(u.active!==false){store.update('users',u.id,{active:false});inactive++}continue}
+      store.db.prepare('DELETE FROM sessions WHERE user_id=?').run(u.id);
+      store.db.prepare('DELETE FROM users WHERE id=?').run(u.id);removed++;
+    }
+    store.db.prepare('INSERT INTO migrations(version,applied_at) VALUES(5,?)').run(new Date().toISOString());
+  });
+  return {removed,inactive};
+}
 export function initialize(store:Store){
-  if(store.all('settings').length){usePackPhotos(store);return}
+  if(store.all('settings').length){usePackPhotos(store);if(store.get('settings','business').mode==='Client records')removeSampleTeam(store);return}
   store.tx(()=>{
     store.add('settings',{id:'business',name:company,owner:'Anandaraj',address,phone:'+91 93610 16665',email:'',
       timezone:'Asia/Kolkata',currency:'INR',traySize:30,quietStart:20,quietEnd:8,mode:'Client records',

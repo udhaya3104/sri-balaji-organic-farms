@@ -23,12 +23,12 @@ function exportBills(rows:Bill[]){
   };
   const money=(n:number|undefined)=>((n||0)/100).toFixed(2);
   const entries=[
-    ['Bill','Type','Customer','Phone','Order','Date','Due','Subtotal (INR)','Discount','Charges','Tax','Credits','Total (INR)','Paid','Balance','Payment','Status','Products'],
+    ['Bill','Type','Customer','Phone','Order','Date','Due','Subtotal (INR)','Discount','Charges','Tax','Credits','Total (INR)','Paid','Balance','Payment','Status','Products','Billed by'],
     ...rows.map(b=>{
       const r:Record<string,any>=b.invoice||b.order||{};
       return [b.number||'Draft',b.kind==='draft'?'Draft order':'Invoice',b.customerName,b.customer?.phone,b.orderNumber,b.date,b.due,
         money(r.subtotal),money(r.discount),money(r.charges),money(r.tax),money(r.credit),money(b.amount),money(b.paid),money(b.balance),
-        b.method,label(b),b.products.join('; ')];
+        b.method,label(b),b.products.join('; '),b.by];
     })
   ];
   const csv=entries.map(row=>row.map(quote).join(',')).join('\r\n');
@@ -46,7 +46,7 @@ export function Billing({w,params,form,inspect,navigate}:Props){
     const fromUrl=Object.fromEntries(Object.keys(noFilters).filter(k=>params.has(urlKey(k))).map(k=>[k,params.get(urlKey(k))]));
     return readFilters(Object.keys(fromUrl).length?fromUrl:w.user?.views?.billing);
   });
-  const extra=[f.customer,f.product,f.method,f.min||f.max].filter(Boolean).length;
+  const extra=[f.customer,f.product,f.method,f.by,f.min||f.max].filter(Boolean).length;
   const [more,showMore]=useState(extra>0);
   const [selection,select]=useState<string|null>(null),[opened,showBill]=useState(false),[page,setPage]=useState(0);
   useSavedView('billing',f);
@@ -75,6 +75,7 @@ export function Billing({w,params,form,inspect,navigate}:Props){
   const customers=[...new Map(all.map(b=>[b.customerId,b.customerName])).entries()].sort((a,b)=>a[1].localeCompare(b[1]));
   const products=[...new Set(all.flatMap(b=>b.products))].sort();
   const methods=[...new Set(all.flatMap(b=>b.methods))].sort();
+  const billers=[...new Map(all.filter(b=>b.byId).map(b=>[b.byId,b.by])).entries()].sort((a,b)=>a[1].localeCompare(b[1]));
   const amount=(v:string)=>v?rupees(Math.round(Number(v)*100)):'any';
   const chips:[string,Partial<BillFilters>][]=[
     ...(f.q?[['Search: '+f.q,{q:''}]]:[]),
@@ -82,6 +83,7 @@ export function Billing({w,params,form,inspect,navigate}:Props){
     ...(f.customer?[['Customer: '+(customers.find(([id])=>id===f.customer)?.[1]||'Unknown'),{customer:''}]]:[]),
     ...(f.product?[['Product: '+f.product,{product:''}]]:[]),
     ...(f.method?[['Payment: '+f.method,{method:''}]]:[]),
+    ...(f.by?[['Billed by: '+(billers.find(([id])=>id===f.by)?.[1]||'Unknown'),{by:''}]]:[]),
     ...(f.min||f.max?[['Amount: '+amount(f.min)+' – '+amount(f.max),{min:'',max:''}]]:[]),
     ...(f.sort!=='newest'?[[sorts.find(([v])=>v===f.sort)?.[1]||'',{sort:'newest'}]]:[])
   ] as [string,Partial<BillFilters>][];
@@ -120,6 +122,7 @@ export function Billing({w,params,form,inspect,navigate}:Props){
         {b.kind==='draft'?<p className="pending-msg">Not billed yet. “Bill this draft” opens it in the POS: customer, delivery and payment in one step.</p>:
         <div className="bill-summary">
           <div>Payment Method<span>{b.method}</span></div>
+          <div>Billed by<span>{b.by||'—'}</span></div>
           <div>Status{chip(b)}</div>
           {b.balance>0&&<div>Due date<span>{dateLabel(b.due)}</span></div>}
         </div>}
@@ -165,6 +168,8 @@ export function Billing({w,params,form,inspect,navigate}:Props){
             {products.map(p=><option key={p}>{p}</option>)}</select></label>
           <label>Payment<select value={f.method} onChange={e=>update({method:e.target.value})}><option value="">Any payment</option>
             {methods.map(m=><option key={m}>{m}</option>)}<option>Not paid</option></select></label>
+          <label>Billed by<select value={f.by} onChange={e=>update({by:e.target.value})}><option value="">Anyone</option>
+            {billers.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
           <label>Amount (₹)<span className="bill-amount">
             <input inputMode="decimal" aria-label="Minimum amount" placeholder="Min" value={f.min} onChange={e=>{if(/^\d{0,8}(\.\d{0,2})?$/.test(e.target.value))update({min:e.target.value})}}/>–
             <input inputMode="decimal" aria-label="Maximum amount" placeholder="Max" value={f.max} onChange={e=>{if(/^\d{0,8}(\.\d{0,2})?$/.test(e.target.value))update({max:e.target.value})}}/></span></label>
@@ -175,11 +180,11 @@ export function Billing({w,params,form,inspect,navigate}:Props){
           {tabs.map(st=><button key={st} role="tab" aria-selected={st===f.status} aria-pressed={st===f.status} onClick={()=>update({status:st})}>{st==='All'?'All bills':st==='Draft'?'Drafts':st} ({count(st)})</button>)}
         </div>
         <div className="bill-table">
-          <div className="bill-row bill-heading">{['Bill No.','Customer / Store','Order ID','Date','Amount','Payment','Status','Actions'].map(h=><span key={h}>{h}</span>)}</div>
+          <div className="bill-row bill-heading">{['Bill No.','Customer / Store','Order · Billed by','Date','Amount','Payment','Status','Actions'].map(h=><span key={h}>{h}</span>)}</div>
           {visible.map(b=><div key={b.id} className={'bill-row'+(b.kind==='draft'?' draft':'')+(selection===b.id?' selected':'')} onClick={()=>view(b)}>
             <button onClick={e=>{e.stopPropagation();view(b)}}>{b.number||'Draft'}</button>
             <span><b>{b.customerName}</b><span>{b.customer&&customerCode(b.customer)}</span></span>
-            <span>{b.orderNumber}</span><span>{dateLabel(b.date)}<span>{time(b)}</span></span>
+            <span>{b.orderNumber}{b.by&&<span>{b.by}</span>}</span><span>{dateLabel(b.date)}<span>{time(b)}</span></span>
             <strong>{rupees(b.amount)}</strong><span>{b.method}</span>{chip(b)}
             <div className="bill-actions" onClick={e=>e.stopPropagation()}>
               <button aria-label={'View '+(b.number||b.orderNumber)} onClick={()=>view(b)}><Eye size={19}/></button>

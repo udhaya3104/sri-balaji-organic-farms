@@ -75,14 +75,12 @@ export const navigation: Group[] = [
     planned('franchises/settings','Franchise Settings','settings'),
   ]},
   {title:'Finance', icon:Wallet, items:[
-    {path:'finance/overview', title:'Financial Overview', page:'payments', create:'payment'},
-    {path:'finance/income', title:'Income', page:'payments', tab:'Customer receipts', create:'payment'},
-    {path:'finance/expenses', title:'Expenses', page:'expenses', create:'expense'},
-    planned('finance/petty-cash','Petty Cash','payments'),
-    {path:'finance/receivables', title:'Receivables', page:'payments', tab:'Invoices', create:'payment'},
-    {path:'finance/payables', title:'Payables', page:'payments', tab:'Supplier bills'},
-    {path:'finance/credits', title:'Credits', page:'payments', tab:'Returns & credits'},
-    {path:'finance/settlements', title:'Settlements', page:'payments', tab:'Driver cash'},
+    {path:'finance/overview', title:'Financial Overview', page:'payments'},
+    {path:'finance/income', title:'Income', page:'payments'},
+    {path:'finance/expenses', title:'Expenses', page:'expenses'},
+    {path:'finance/petty-cash', title:'Petty Cash', page:'payments'},
+    {path:'finance/receivables', title:'Receivables', page:'payments'},
+    {path:'finance/payables', title:'Payables', page:'payments'},
   ]},
   {title:'WhatsApp', icon:MessageCircle, items:[
     {path:'whatsapp/inbox', title:'WhatsApp Inbox', page:'whatsapp', create:'message'},
@@ -119,8 +117,8 @@ export const navigation: Group[] = [
     {path:'masters/rules',title:'Business Rules',page:'settings'},
   ]},
   {title:'Team Members', icon:Users, items:[
-    {path:'team/members', title:'All Team Members', page:'staff', create:'staff'},
-    planned('team/departments','Departments & Designations','staff'),
+    {path:'team/members', title:'All Team Members', page:'staff'},
+    {path:'team/billing', title:'Daily Billing', page:'staff'},
     {path:'team/roles', title:'Roles & Permissions', page:'staff'},
   ]},
   {title:'Settings', icon:Settings, items:[
@@ -139,6 +137,10 @@ export const destinations = navigation.flatMap(group => group.items);
 // Served by the Purchases workspace (src/app/purchasing.tsx).
 export const purchasePaths = ['purchases/orders','purchases/receipts','purchases/bills','purchases/payments','purchases/history',
   'purchases/suppliers','reports/purchases','reports/suppliers','finance/payables'];
+// Served by the Finance workspace (src/app/finance.tsx); payables are in Purchases.
+export const financePaths = ['finance/overview','finance/income','finance/expenses','finance/petty-cash','finance/receivables'];
+// Served by the Team workspace (src/app/team.tsx).
+export const teamPaths = ['team/members','team/billing','team/roles'];
 // Served by the Customers workspace (src/app/customers.tsx).
 export const customerPaths = ['customers/all','customers/follow-ups','customers/history'];
 const byPath = new Map(destinations.map(item => [item.path, item]));

@@ -74,7 +74,7 @@ export function checkout(b:any,actor:Row,p:any){
    const take=Math.min(left,b.invoiceBalance(i));
    if(take>0){allocations.push({invoiceId:i.id,amount:take});left-=take}
   }
-  payment=b.postPayment({customerId:c.id,amount:paid,method,date:today(),reference:optional(p.reference,'Reference',80),allocations});
+  payment=b.postPayment({customerId:c.id,amount:paid,method,date:today(),reference:optional(p.reference,'Reference',80),allocations},actor);
  }
  b.update('orders',order.id,{channel:'POS',payMethod:method,paidNow:paid,onCredit,
   delivery:deliver?{status:'To dispatch',address,date:deliveryDate}:{status:'Handed over',at:new Date().toISOString(),by:actor.name}});

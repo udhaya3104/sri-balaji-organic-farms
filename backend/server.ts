@@ -50,7 +50,10 @@ export function createApp(store:Store,{demo=true,origins=[],ipHeader='',apiOnly=
  // device that was signed out (login moved elsewhere, password changed) really stops working.
  function session(req:any){const token=(req.headers.cookie||'').split(';').map((x:string)=>x.trim()).find((x:string)=>x.startsWith('crm_session='))?.slice(12);if(!token)return null;const row=store.db.prepare('SELECT * FROM sessions WHERE id=?').get(token) as any;if(row&&row.expires>Date.now())return row;if(row?.ended)req.ended=row.ended;return null}
  const cookie=(res:any,id:string)=>res.cookie('crm_session',id,{httpOnly:true,sameSite:'strict',secure:process.env.COOKIE_SECURE==='true',maxAge:SESSION_MS,path:'/'});
- function createSession(req:any,res:any,userId:string){const id=randomBytes(32).toString('hex'),csrf=randomBytes(24).toString('hex'),now=Date.now();store.db.prepare('INSERT INTO sessions(id,user_id,csrf,expires,device,ip,created) VALUES(?,?,?,?,?,?,?)').run(id,userId,csrf,now+SESSION_MS,deviceName(req.headers['user-agent']),clientIp(req),now);cookie(res,id);return {id,user_id:userId,csrf}}
+ function createSession(req:any,res:any,userId:string){const id=randomBytes(32).toString('hex'),csrf=randomBytes(24).toString('hex'),now=Date.now();store.db.prepare('INSERT INTO sessions(id,user_id,csrf,expires,device,ip,created) VALUES(?,?,?,?,?,?,?)').run(id,userId,csrf,now+SESSION_MS,deviceName(req.headers['user-agent']),clientIp(req),now);
+  // The team list shows when each person last signed in.
+  try{store.update('users',userId,{lastSignIn:new Date(now).toISOString()})}catch{/* a missing user cannot sign in anyway */}
+  cookie(res,id);return {id,user_id:userId,csrf}}
  const signedOut=(req:any)=>endedMessage[req.ended]||'Session expired. Please sign in again';
  function safeOrigin(req:any){const origin=req.headers.origin;if(origin)requireThat(allowed(origin)||new URL(origin).host===req.headers.host,'Cross-origin request blocked',403)}
  // Sign in with a mobile number or email and password. Throttled per address and per login.

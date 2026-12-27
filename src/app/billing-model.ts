@@ -4,8 +4,8 @@ import type {RecordData,Workspace} from './types';
 // Billing lists invoices together with draft orders, which are bills saved
 // before stock is confirmed. Filters are plain data so they can be saved per user.
 export type BillFilters={q:string;status:string;period:string;from:string;to:string;
-  customer:string;product:string;method:string;min:string;max:string;sort:string};
-export const noFilters:BillFilters={q:'',status:'All',period:'all',from:'',to:'',customer:'',product:'',method:'',min:'',max:'',sort:'newest'};
+  customer:string;product:string;method:string;by:string;min:string;max:string;sort:string};
+export const noFilters:BillFilters={q:'',status:'All',period:'all',from:'',to:'',customer:'',product:'',method:'',by:'',min:'',max:'',sort:'newest'};
 
 export const periods:[string,string][]=[['today','Today'],['yesterday','Yesterday'],['7d','Last 7 days'],['month','This month'],
   ['lastmonth','Last month'],['30d','Last 30 days'],['year','This year'],['all','All dates'],['custom','Custom range']];
@@ -16,7 +16,7 @@ export const statuses=['All','Draft','Unpaid','Partial','Paid','Overdue','Credit
 export type Bill={id:string;kind:'invoice'|'draft';number:string;orderNumber:string;invoice?:RecordData;order?:RecordData;
   customerId:string;customerName:string;customer?:RecordData;date:string;createdAt:string;due:string;
   amount:number;paid:number;balance:number;methods:string[];method:string;status:string;overdue:boolean;
-  products:string[];items:RecordData[]};
+  products:string[];items:RecordData[];byId:string;by:string};
 
 const shift=(day:string,days:number)=>new Date(Date.parse(day)+days*86400000).toISOString().slice(0,10);
 
@@ -40,6 +40,9 @@ export function bills(w:Workspace,today:string):Bill[]{
   const products=new Map<string,RecordData>((w.products||[]).map((p:RecordData)=>[p.id,p]));
   const payments=new Map<string,RecordData>((w.payments||[]).map((p:RecordData)=>[p.id,p]));
   const orders=new Map<string,RecordData>((w.orders||[]).map((o:RecordData)=>[o.id,o]));
+  // Who saved the bill (the login used at the POS).
+  const team=new Map<string,string>((w.team||w.users||[]).map((u:RecordData)=>[u.id,u.name]));
+  const by=(o?:RecordData)=>o?.actorId?team.get(o.actorId)||'Former team member':'';
   const paidBy=new Map<string,Set<string>>();
   for(const a of w.allocations||[]){
     const pay=payments.get(a.paymentId);
@@ -56,14 +59,15 @@ export function bills(w:Workspace,today:string):Bill[]{
     return {id:i.id,kind:'invoice',number:i.number,orderNumber:orders.get(i.orderId)?.number||'',invoice:i,order:orders.get(i.orderId),
       customerId:i.customerId,customerName:i.customerName||customers.get(i.customerId)?.name||'',customer:customers.get(i.customerId),
       date:i.date,createdAt:i.createdAt||'',due:i.due||'',amount:net(i),paid:i.paid||0,balance:i.balance||0,methods,
-      method:methods.join(', ')||(i.paid?'Restricted':'—'),status,overdue:i.balance>0&&!!i.due&&i.due<today,products:families(items),items};
+      method:methods.join(', ')||(i.paid?'Restricted':'—'),status,overdue:i.balance>0&&!!i.due&&i.due<today,products:families(items),items,
+      byId:orders.get(i.orderId)?.actorId||'',by:by(orders.get(i.orderId))};
   });
   for(const o of w.orders||[]){
     if(o.status!=='Draft'||invoiced.has(o.id))continue;
     const items=itemsOf.get(o.id)||[],c=customers.get(o.customerId);
     list.push({id:o.id,kind:'draft',number:'',orderNumber:o.number,order:o,customerId:o.customerId,customerName:c?.name||'',customer:c,
       date:o.date,createdAt:o.createdAt||'',due:'',amount:o.amount,paid:0,balance:0,methods:[],method:'—',status:'Draft',overdue:false,
-      products:families(items),items});
+      products:families(items),items,byId:o.actorId||'',by:by(o)});
   }
   return list;
 }
@@ -85,6 +89,7 @@ export function filterBills(list:Bill[],f:BillFilters,today:string){
     &&(!f.customer||b.customerId===f.customer)
     &&(!f.product||b.products.includes(f.product))
     &&(!f.method||(f.method==='Not paid'?b.kind==='invoice'&&!b.paid:b.methods.includes(f.method)))
+    &&(!f.by||b.byId===f.by)
     &&(min===null||b.amount>=min)&&(max===null||b.amount<=max));
 }
 

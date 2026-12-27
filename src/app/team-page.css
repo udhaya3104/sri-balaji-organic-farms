@@ -1,0 +1,24 @@
+/* Team workspace (src/app/team.tsx). */
+.tm-access{font-size:13px;font-weight:700;white-space:nowrap}.tm-access.ok{color:#1c6b31}.tm-access.warn{color:#9a5b00}
+.tm-role{display:flex;align-items:flex-start;gap:9px;margin:0;padding:11px 14px;border-radius:10px;background:#f4f1e8;color:#3e352c;font-size:14px;line-height:1.5}
+.tm-role svg{flex:none;width:20px;height:20px;color:#1d5b2a;margin-top:1px}
+.tm-period{display:flex;align-items:center;gap:16px;flex-wrap:wrap}.tm-period h2{margin:0}
+.tm-pass span{display:flex;gap:6px}.tm-pass span input{flex:1}
+.tm-pass button{border:1px solid #d6cfc7!important;border-radius:8px;padding:0 10px!important;background:#fffcf9!important}
+.tm-pass button svg{width:18px;height:18px}
+.tm-login{display:grid;grid-template-columns:110px 1fr;gap:8px 14px;margin:0;padding:14px 16px;border:1px dashed #b9cdb2;border-radius:12px;background:#f6f9f1;font-size:16px}
+.tm-login dt{color:#6b6157;font-weight:600}.tm-login dd{margin:0;font-weight:800;display:flex;align-items:center;gap:10px;flex-wrap:wrap;overflow-wrap:anywhere}
+.tm-done>p{font-size:16px;margin:0}
+.tm-bills>div{grid-template-columns:1.2fr .8fr 1.4fr 1fr .8fr;grid-auto-flow:row}
+.tm-days .iv-btn{min-height:38px}
+.iv .tm-days{align-items:center}
+.iv .tm-days>label{flex:0 1 240px}
+.tm-roles{display:flex;flex-direction:column;padding:0!important;overflow:hidden}
+.tm-roles>div{display:grid;grid-template-columns:160px minmax(220px,1.4fr) minmax(220px,1.3fr) minmax(160px,1fr) minmax(120px,.8fr);gap:16px;padding:14px 18px;border-bottom:1px solid #f0e8dc;font-size:14px;align-items:start}
+.tm-roles>div:last-child{border-bottom:0}
+.tm-roles-head{background:#f6f1e7;font-size:12px!important;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:#7d6f5f}
+.tm-chips{display:flex;flex-wrap:wrap;gap:5px}
+.tm-chips i{font-style:normal;font-size:12px;font-weight:650;padding:3px 8px;border-radius:999px;background:#eef1e8;color:#35502f}
+.tm-chips i.w{background:#1d5b2a;color:#fff}
+.tm-roles em{color:#9b8f80;font-style:normal}
+@media (max-width:900px){.tm-roles>div{grid-template-columns:1fr}.tm-roles-head{display:none!important}.tm-bills>div{grid-template-columns:1fr 1fr}}

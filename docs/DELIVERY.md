@@ -24,13 +24,16 @@ See [pre-change repository audit](AUDIT.md) and [architecture / business invaria
 | `/inventory` | Physical/reserved/available balances by product/warehouse, immutable movements, adjustments, damage, transfers, low-stock indicators, verified saleable vs quarantined returns |
 | `/purchases` | Draft/edit/place/cancel/close-short purchase orders, partial receipts (GRN), supplier bills linked to receipts, supplier payments with advances and reversals, purchase returns with debit notes, Purchase History timeline, purchase reports and payables ageing |
 | `/suppliers` | Supplier directory, period statement with running balance, orders/bills/payments per supplier, performance |
+| `/finance/overview`, `/finance/income`, `/finance/receivables`, `/finance/petty-cash` (Dec 2026) | Money overview by period with day book; payments received with who received them, advances and reversals; one Receive payment popup; receivables by age with WhatsApp reminders; petty cash with opening cash, moves and day-end count. See [finance](FINANCE.md) |
 | `/payments` | Invoice balances, multi-payment allocations, advances, explicit advance allocation, preserved reversals, supplier bill payments, current balances, driver cash verification, return credit approval |
+| `/finance/expenses` (Dec 2026) | Bulk expense sheet (up to 30 rows, all or nothing), edit, void with reason, category breakdown. See [finance](FINANCE.md) |
 | `/expenses` | Operating categories, payee/date/method/notes, approved expense entries, export and period totals |
 | `/follow-ups` | Due/overdue queue, schedule generation, learned or explicit cadence, snooze/contact/reply/close, linked order creation, weekly task calendar and reminders |
 | `/whatsapp` | Explicit simulation, persistent history, consent-aware outbound queue, templates, customer context, simulated inbound replies/STOP, delivery/read/failure/retry state controls |
 | `/campaigns` | Audience area/category segmentation, opt-in/pause exclusions, message preview, drafts, schedules, execution/pause controls, simulation counts and duplicate prevention |
 | `/automations` | Persisted enable/disable rules, order/delivery/payment notifications, minute-based local reorder/scheduled campaign checks, executions and quiet hours |
 | `/reports` | Backend customer/product/area/aging breakdowns, date filters, actual sales/collection trends, estimated gross/operating profit, filtered CSV and browser print/PDF |
+| `/team/members`, `/team/billing`, `/team/roles` (Dec 2026) | Owner creates each person with mobile + password and a role; hand-over popup; turn off/on; daily billing per person (bills, money taken, credit) and bills under the biller's name. See [team](TEAM.md) |
 | `/staff` | Team create/edit/deactivate, preset role assignment, read/write matrix, audit history; last active owner protected |
 | `/settings` | Business identity, tray size, quiet hours, product defaults/reorder points/active status, warehouses, persistent preferences and honest integration status |
 
