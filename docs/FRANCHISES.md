@@ -38,14 +38,20 @@ It is read only. Nothing can be changed there, and the server refuses any change
 
 ## Stock requests
 
-1. The franchise opens **Inventory → Stock from Head Office → Ask for stock**. It types how many of each product it needs in one sheet (up to 30 products), with an optional needed-by date and note.
+Asking Head Office for stock is the only thing a franchise does with Head Office. Head Office is not one of the franchise's suppliers, so it does not appear in the franchise's Purchases, supplier bills or payables.
+
+1. The franchise opens **Inventory → Stock from Head Office → Request stock**. It types how many of each product it needs in one sheet (up to 30 products), with an optional needed-by date and note. That page lists its requests: **Waiting**, **Sent** (with the courier and LR number) and **All**. Opening one only shows it; there is nothing to do there.
 2. Head Office sees it in **Stock Requests → Waiting**. Opening it shows what was asked and what each stock location has. Head Office then:
    - sets how many to send and the rate (the rate starts from the rule in Franchise Settings);
    - enters the courier or transport, the tracking/LR number and any courier charges;
-   - clicks **Bill and send**. This makes a credit bill to the franchise, takes the stock out of that location and shows the amount in Receivables.
-3. Head Office can also **Decline** with a reason. The franchise can cancel while nothing has been sent.
-4. The franchise sees it **On the way** with the courier and LR number. When it arrives, it counts what came and clicks **Add to my stock**. The stock goes into its main location with the same batch dates. A supplier bill from Head Office is made for what arrived plus the courier charges.
-5. If something is missing, the franchise enters what came and says what happened. Head Office sees "Some missing" and can give a credit note for the difference.
+   - clicks **Bill and send**. This makes a credit bill to the franchise and takes the stock out of that location. The amount shows in Receivables.
+3. The stock goes into the franchise's main location at once, with the same batch dates. Its cost is the billed rate with the courier charges spread over it, so the franchise's profit & loss shows the right cost of goods. Stock Movements shows it as "Receipt from Head Office".
+4. Head Office can also **Decline** with a reason, which the franchise sees.
+5. If something arrives broken or short, the franchise records it in **Wastage & Damage** like any loss and tells Head Office, which can give a credit note.
+
+What a franchise owes for stock is kept at Head Office: the franchise's customer in Receivables, and "Owes Head Office" on its card. Record their payments there.
+
+Franchises made before December 2026's change had Head Office as a supplier. At start-up the server removes it where nothing uses it, and adds any stock that was sent but not yet counted in.
 
 ## Live Activity
 

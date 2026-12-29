@@ -32,4 +32,4 @@ Run npm run check with Node 24. The inventory tests use an isolated database and
 
 ## Stock from Head Office (franchises)
 
-A franchise asks Head Office for stock in Inventory → Stock from Head Office, follows it on the way (courier and LR number) and counts it in when it arrives; it then goes into the franchise's main location with Head Office's bill. See [Franchises](FRANCHISES.md).
+A franchise asks Head Office for stock in Inventory → Stock from Head Office. When Head Office sends it, it goes into the franchise's main location at the billed cost, and the page shows the courier and LR number. See [Franchises](FRANCHISES.md).

@@ -55,7 +55,7 @@ test('What Head Office can send counts whole packs from shared loose stock, and 
 });
 
 test('Stock request words and counts, and how long ago something happened',()=>{
- assert.equal(requestLabel('Requested'),'Waiting');assert.equal(requestLabel('Dispatched'),'On the way');assert.equal(requestLabel('Odd'),'Odd');
+ assert.equal(requestLabel('Requested'),'Waiting');assert.equal(requestLabel('Sent'),'Sent');assert.equal(requestLabel('Dispatched'),'Sent');assert.equal(requestLabel('Odd'),'Odd');
  const r={lines:[{qty:10,sent:8,received:7},{qty:5,sent:5,received:5}]};
  assert.equal(requestUnits(r),15);assert.equal(requestUnits(r,'sent'),13);assert.equal(requestUnits(r,'received'),12);
  const now=Date.parse('2026-12-29T10:00:00Z');

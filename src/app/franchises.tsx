@@ -2,7 +2,7 @@
 // them, sees how each one is doing (sales, money, profit, salaries), sends the stock they ask for, watches what is
 // happening in every branch as it happens, looks after their logins and sets what every franchise can use.
 import React,{useState,useEffect} from 'react';
-import {Building2,Store,Plus,Eye,Pencil,KeyRound,Power,Search,SlidersHorizontal,Repeat2,Activity,Radio,Truck,Package,PackageCheck,ReceiptText,Wallet,
+import {Building2,Store,Plus,Eye,Pencil,KeyRound,Power,Search,SlidersHorizontal,Repeat2,Activity,Radio,Truck,Package,ReceiptText,Wallet,
  IndianRupee,TrendingUp,Users,Clock,Check,X,Copy,AlertTriangle,Info,ArrowLeft,ChevronRight,Send,ShoppingCart,LogIn,Scale,Ban,ToggleRight} from 'lucide-react';
 import {type Props} from './pages';
 import {dateLabel,count,initials} from './types';
@@ -10,7 +10,7 @@ import {Grid} from './inventory';
 import {Btn,Modal,Selector,Tabs,Hero,money,tag,usePersist,ExportMenu,gridCols,Head,Empty,Ask} from './kit';
 import {PERIODS,periodRange,clock} from './finance-model';
 import {Statement,Months,Uncosted,pct,signed} from './pnl-report';
-import {figures,compare,salaryByPerson,transferRate,sendable,requestLabel,requestUnits,ago,ACTIVITY_KINDS,REQUEST_STATES} from './franchise-model';
+import {figures,compare,salaryByPerson,transferRate,sendable,requestLabel,requestUnits,ago,ACTIVITY_KINDS,isSent,isClosed} from './franchise-model';
 import {apiFetch} from './api';
 import './finance.css';
 import './team-page.css';
@@ -237,8 +237,8 @@ function Performance(ctx:any){
 }
 
 // ── Stock requests ──────────────────────────────────────────────────────────
-const TABS=['Waiting','On the way','Received','Declined or cancelled','All'];
-const inTab=(r:Item,t:string)=>t==='All'||(t==='Waiting'?r.status==='Requested':t==='On the way'?r.status==='Dispatched':t==='Received'?r.status==='Received':['Declined','Cancelled'].includes(r.status));
+const TABS=['Waiting','Sent','Declined','All'];
+const inTab=(r:Item,t:string)=>t==='All'||(t==='Waiting'?r.status==='Requested':t==='Sent'?isSent(r):isClosed(r));
 function RequestList({rows,open}:{rows:Item[];open:(r:Item)=>void}){
  return <div className="fin-lines fr-requests"><div className="fin-lines-head"><span>Request</span><span>Franchise</span><span>Products</span><span>Status</span><span>Value</span></div>
   {rows.map(r=><button type="button" key={r.id} onClick={()=>open(r)}><span><b>{r.number}</b><small>{dateLabel(r.date)}</small></span><span>{r.franchise}</span>
@@ -247,29 +247,29 @@ function RequestList({rows,open}:{rows:Item[];open:(r:Item)=>void}){
 function Requests(ctx:any){
  const {w,board,open}=ctx;
  const blank={tab:'Waiting',franchise:'',q:''};
- const [f,set]=usePersist('fr-requests-'+w.user.id,blank);
+ const [saved,set]=usePersist('fr-requests-'+w.user.id,blank);
+ const f=TABS.includes(saved.tab)?saved:{...saved,tab:'Waiting'};
  const all=(w.stockRequests||[]).slice().reverse();
  const month=w.today.slice(0,7);
  const filtered=all.filter((r:Item)=>(!f.franchise||r.franchiseId===f.franchise)&&match(f.q,r.number,r.franchise,r.dispatch?.courier,r.dispatch?.tracking,...r.lines.map((l:Item)=>l.name)));
  const shown=filtered.filter((r:Item)=>inTab(r,f.tab));
  const label=(t:string)=>t+' ('+filtered.filter((r:Item)=>inTab(r,t)).length+')';
- const received=all.filter((r:Item)=>r.status==='Received'&&String(r.receipt?.at||'').slice(0,7)===month);
+ const sent=all.filter((r:Item)=>isSent(r)&&r.dispatch?.at&&new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(new Date(r.dispatch.at)).slice(0,7)===month);
  const cols=[
   ['number','Request',(r:Item)=><span><b>{r.number}</b><small className="cu-sub">{dateLabel(r.date)} · {r.requestedBy}</small></span>],
   ['franchise','Franchise'],
   ['lines','Products',(r:Item)=><span>{r.lines.slice(0,2).map((l:Item)=>l.name).join(', ')}{r.lines.length>2?' +'+(r.lines.length-2):''}<small className="cu-sub">{count(requestUnits(r))} asked{r.status!=='Requested'&&r.dispatch?' · '+count(requestUnits(r,'sent'))+' sent':''}</small></span>],
   ['neededBy','Needed by',(r:Item)=>r.neededBy?<span className={r.status==='Requested'&&r.neededBy<=w.today?'cu-due':''}>{dateLabel(r.neededBy)}</span>:'—'],
-  ['status','Status',(r:Item)=><span>{tag(requestLabel(r.status))}{r.receipt?.short&&<small className="cu-sub fr-neg">Some missing</small>}</span>],
+  ['status','Status',(r:Item)=>tag(requestLabel(r.status))],
   ['courier','Courier',(r:Item)=>r.dispatch?<span>{r.dispatch.courier}<small className="cu-sub">{r.dispatch.tracking||''}</small></span>:'—'],
   ['value','Value',(r:Item)=>r.dispatch?money(r.dispatch.amount):'—'],
  ];
  return <>
   <Head title="Stock Requests"><ExportMenu title="Stock requests" cols={[['number','Request'],['date','Date'],['franchise','Franchise'],['status','Status'],['neededBy','Needed by'],['courier','Courier'],['tracking','Tracking'],['value','Value','','money']]}
    rows={shown.map((r:Item)=>({...r,courier:r.dispatch?.courier||'',tracking:r.dispatch?.tracking||'',value:r.dispatch?.amount??null}))}/></Head>
-  <Hero title="Stock for franchises" Icon={Send} desc="Franchises ask; you bill it to them and send it; they count it in" stats={[
+  <Hero title="Stock for franchises" Icon={Send} desc="Franchises ask; you bill it and send it, and it goes into their stock" stats={[
    ['Waiting for you',count(all.filter((r:Item)=>r.status==='Requested').length),Clock,'Open one to send it'],
-   ['On the way',count(all.filter((r:Item)=>r.status==='Dispatched').length),Truck,'Waiting for the franchise to count it'],
-   ['Received this month',count(received.length),PackageCheck,money(sum(received,r=>r.dispatch?.amount))+' billed'],
+   ['Sent this month',count(sent.length),Truck,money(sum(sent,r=>r.dispatch?.amount))+' billed'],
    ['Owed by franchises',money(sum(board,x=>x.owesHeadOffice)),Wallet,'For stock sent, in Receivables']]}/>
   <div className="iv-box iv-filter"><b><SlidersHorizontal/>Filters</b>
    <label className="iv-search"><Search size={17}/><input placeholder="Search request, product, courier or LR number" aria-label="Search" value={f.q} onChange={e=>set({...f,q:e.target.value})}/></label>
@@ -340,14 +340,14 @@ function RequestDialog({ctx,id}:any){
     <label>Tracking / LR number<input value={d.tracking} maxLength={60} placeholder="Optional" onChange={e=>setD({...d,tracking:e.target.value})}/></label>
     <label>Courier charges (₹, added to the bill)<input type="number" min="0" step="0.01" inputMode="decimal" value={d.charges} placeholder="0" onChange={e=>setD({...d,charges:e.target.value})}/></label>
    </div>
-   <div className="iv-note"><Info/><span>Rates start from the {rule==='cost'?'purchase cost':rule==='selling'?'selling price':'franchise rate'} (Franchise Settings). Sending makes a credit bill to {r.franchise} and takes the stock out of {locations.find((x:Item)=>x.id===loc)?.name||'the location'}. {r.franchise} adds it to their stock when it arrives.</span></div>
+   <div className="iv-note"><Info/><span>Rates start from the {rule==='cost'?'purchase cost':rule==='selling'?'selling price':'franchise rate'} (Franchise Settings). Sending makes a credit bill to {r.franchise}, takes the stock out of {locations.find((x:Item)=>x.id===loc)?.name||'the location'} and adds it to {r.franchise}'s stock.</span></div>
   </>:<>
    {r.dispatch&&<div className="iv-fields pu-figures">{[['Sent by',r.dispatch.courier],['Tracking / LR',r.dispatch.tracking||'—'],['Sent',when(r.dispatch.at)+' · '+r.dispatch.by],['Bill',r.dispatch.invoiceNumber+' · '+money(r.dispatch.amount)]].map(([k,v]:any)=><div key={k}>{k}<strong>{v}</strong></div>)}</div>}
    {r.declined&&<div className="iv-note pl-warn"><Ban/><span>Declined by {r.declined.by}: {r.declined.reason}</span></div>}
-   {r.receipt?.short&&<div className="iv-note pl-warn"><AlertTriangle/><span>Some items did not arrive{r.receipt.note?': '+r.receipt.note:''}. The franchise's bill covers what arrived ({money(r.receipt.amount)}); yours is {money(r.dispatch.amount)}. Give them a credit note for the difference if you agree.</span></div>}
-   <div className="fin-lines fr-sent"><div className="fin-lines-head"><span>Product</span><span>Asked</span><span>Sent</span><span>Received</span><span>Rate</span></div>
+   <div className="fin-lines fr-sent"><div className="fin-lines-head"><span>Product</span><span>Asked</span><span>Sent</span><span>Rate</span><span>Amount</span></div>
     {r.lines.map((l:Item)=><div key={l.productId}><span><b>{l.name}</b><small>{l.unit}</small></span><span>{count(l.qty)}</span><span>{l.sent==null?'—':count(l.sent)}</span>
-     <span className={l.received!=null&&l.received<l.sent?'cu-due':''}>{l.received==null?'—':count(l.received)}</span><span>{l.rate?money(l.rate):'—'}</span></div>)}</div>
+     <span>{l.rate?money(l.rate):'—'}</span><strong>{l.sent?money(l.sent*l.rate):'—'}</strong></div>)}
+    {r.dispatch?.charges>0&&<div className="fr-charges"><span>Courier charges</span><span/><span/><span/><strong>{money(r.dispatch.charges)}</strong></div>}</div>
   </>}
   <section className="iv-box"><h2>What happened</h2><Steps rows={r.history||[]}/></section>
  </Modal>;

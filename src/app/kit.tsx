@@ -1,9 +1,10 @@
 // Small building blocks shared by the newer workspaces (inventory, purchases,
 // customers, dashboard). Kept free of heavy imports so any page can use them.
-import React,{useState,useEffect,useRef} from 'react';
+import React,{useState,useEffect,useRef,useContext} from 'react';
 import {Package,Coins,Plus,X,Download,Warehouse,ClipboardList,Check,Clock} from 'lucide-react';
 import {rupees,dateLabel} from './types';
 import {downloadReport} from './stock-export';
+import {BusinessName} from './business-name';
 import './kit.css';
 
 type Item=Record<string,any>;
@@ -50,7 +51,7 @@ export function Modal({title,desc='',Icon=Package,children,onClose,actions,light
 
 /** Status pill. Green for finished, red for problems, grey for not started. */
 export function tag(s:string){
- const ok=/^(Received|Paid|Posted|Closed|Active|Applied|Done|Delivered|Order placed|Buying now)$/.test(s),bad=/Overdue|Cancelled|Void|Reversed|Late|Archived|Lost/.test(s),soft=/Draft|Not billed|—|No orders yet|Going quiet|Upcoming/.test(s);
+ const ok=/^(Received|Paid|Posted|Closed|Active|Applied|Done|Delivered|Sent|Order placed|Buying now)$/.test(s),bad=/Overdue|Cancelled|Declined|Void|Reversed|Late|Archived|Lost/.test(s),soft=/Draft|Not billed|—|No orders yet|Going quiet|Upcoming/.test(s);
  return <span className={'iv-tag'+(ok?' ok':bad?' bad':soft?' soft':'')}>{s}</span>;
 }
 /** Filters and open records survive a refresh and a return the next day. */
@@ -75,7 +76,7 @@ export function ExportMenu({title,cols,rows}:{title:string;cols:any[][];rows:Ite
 export const gridCols=(cols:any[][])=>cols.map(([k,label,render,kind,hidden])=>[k,label,render||(kind==='money'?(r:Item)=>money(r[k]):kind==='date'?(r:Item)=>dateLabel(r[k]):null),hidden]);
 
 export function Head({title,children}:any){
- return <div className="iv-head"><h1>{title}</h1><span><Warehouse/>Sai Balaji Organic Farms</span><div>{children}</div></div>;
+ return <div className="iv-head"><h1>{title}</h1><span><Warehouse/>{useContext(BusinessName)}</span><div>{children}</div></div>;
 }
 export function Empty({icon:Icon=ClipboardList,title,text,action}:any){
  return <div className="iv-empty"><Icon/><b>{title}</b>{text&&<span>{text}</span>}{action}</div>;

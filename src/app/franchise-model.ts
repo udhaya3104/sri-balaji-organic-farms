@@ -53,9 +53,13 @@ export function sendable(w:Item,productId:string,locationId:string):number|null{
  return Math.max(0,Math.floor((at.available||0)/per));
 }
 
-export const REQUEST_STATES=['Requested','Dispatched','Received','Declined','Cancelled'];
+/** A request is Requested (waiting for Head Office), Sent (billed, sent and in the franchise's stock) or Declined.
+ *  Older requests can also be Dispatched or Received (from when the franchise counted stock in) or Cancelled. */
+export const REQUEST_STATES=['Requested','Sent','Declined'];
+export const isSent=(r:Item)=>['Sent','Dispatched','Received'].includes(r.status);
+export const isClosed=(r:Item)=>['Declined','Cancelled'].includes(r.status);
 /** Plain names for the steps, as both sides see them. */
-export const requestLabel=(s:string)=>({Requested:'Waiting',Dispatched:'On the way',Received:'Received',Declined:'Declined',Cancelled:'Cancelled'} as Record<string,string>)[s]||s;
+export const requestLabel=(s:string)=>({Requested:'Waiting',Sent:'Sent',Dispatched:'Sent',Received:'Sent',Declined:'Declined',Cancelled:'Cancelled'} as Record<string,string>)[s]||s;
 export const requestUnits=(r:Item,key='qty')=>sum(r.lines||[],l=>l[key]);
 export const requestValue=(r:Item)=>r.dispatch?.amount??null;
 

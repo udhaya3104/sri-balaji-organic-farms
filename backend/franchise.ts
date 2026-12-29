@@ -2,16 +2,17 @@
 // its own: team, products, stock, bills, money and reports, kept in a database space of its own (a PostgreSQL
 // schema, or a SQLite file beside the main one), so nothing one franchise does can show up in another's books.
 // Head Office keeps the list of franchises, a customer record for each (stock sent to a franchise is billed to it
-// like any credit sale) and the stock requests. The franchise receives that stock as a goods receipt from
-// "Head Office" with a supplier bill, so both sets of books, and both profit & loss reports, stay right.
-import {randomBytes} from 'node:crypto';
+// like any credit sale) and the stock requests. A franchise deals with Head Office in one way only: it asks for
+// stock. What Head Office sends goes straight into the franchise's stock at the billed cost, so its profit & loss
+// stays right; what the franchise owes is kept at Head Office, in Receivables.
+import {randomBytes,randomUUID} from 'node:crypto';
 import {join,dirname} from 'node:path';
 import {Store,requireThat,text,integer,today,addDays,isPostgres,type Row} from './db.ts';
 import {Business} from './service.ts';
 import {setPassword,endSessions,checkPassword,loginId,mobile,canSignIn} from './auth.ts';
 import {pnlDays} from './pnl.ts';
 import {checkout,phone10} from './checkout.ts';
-import {inventoryDoc,config} from './inventory.ts';
+import {writeMove,config} from './inventory.ts';
 import {saveCustomer,nextCode} from './customers.ts';
 import {nextNumber} from './purchasing.ts';
 import {roundQty} from '../src/app/stock-model.ts';
@@ -71,6 +72,20 @@ export class Tenants{
   return b;
  }
  close(){for(const s of this.stores.values())s.close();this.stores.clear()}
+ /** Once at start-up, for franchises made before stock from Head Office went straight into stock: Head Office stops
+  *  being one of their suppliers (unless their books already use it), and stock it sent that nobody counted in yet
+  *  is added now. */
+ tidy(){
+  for(const f of this.list())try{
+   const s=this.store(f.id);
+   const used=['stock_docs','bills','supplier_payments','purchases','movements'].some(k=>s.all(k).some(x=>x.supplierId===HQ_SUPPLIER));
+   if(!used&&s.all('suppliers').some(x=>x.id===HQ_SUPPLIER))s.tx(()=>s.db.prepare('DELETE FROM suppliers WHERE id=?').run(HQ_SUPPLIER));
+   for(const r of this.hq.all('stock_requests').filter(x=>x.franchiseId===f.id&&x.status==='Dispatched'))this.hq.tx(()=>{
+    const delivered=deliver(this,f,r.lines,r.dispatch||{},r.number,r.dispatch?.by||'Head Office');
+    this.hq.update('stock_requests',r.id,{status:'Sent',delivered,history:stamp(r,'Added to stock','')});
+   });
+  }catch(e){console.error(JSON.stringify({event:'franchise_tidy_failed',franchise:f.id,message:(e as Error).message}))}
+ }
  // One sign-in page serves everyone, so each login (email or mobile) must belong to exactly one business.
  private keys(u:Row){const k:string[]=[];if(u.email)k.push('e:'+String(u.email).toLowerCase());if(u.phone)k.push('p:'+String(u.phone));return k}
  index(){
@@ -110,8 +125,6 @@ export function hqHooks(t:Tenants){
 export function franchiseHooks(t:Tenants,id:string){
  return {
   stockRequest:(b:Business,a:Row,p:any)=>requestStock(t,id,a,p),
-  stockRequestCancel:(b:Business,a:Row,p:any)=>cancelRequest(t,id,a,p),
-  stockRequestReceive:(b:Business,a:Row,p:any)=>receiveRequest(t,id,b,a,p),
  };
 }
 
@@ -148,7 +161,7 @@ function franchiseCustomer(b:Business,a:Row,id:string,f:Item){
  return b.add('customers',{...fields,addresses:f.address?[f.address]:[],franchiseId:id,code:nextCode(b.all('customers')),active:true,consent:false,paused:false,
   creditLimit:null,scheduleMode:'Manual',version:0,createdBy:a.id,log:[]}).id;
 }
-/** A new franchise starts with its owner's login, one store location, Head Office as a supplier and Head Office's products (no stock). */
+/** A new franchise starts with its owner's login, one store location and Head Office's products (no stock). */
 function setUp(t:Tenants,hq:Business,id:string,f:Item){
  const s=t.store(id),head=hq.settings();
  requireThat(!s.all('settings').length,'This franchise already has records');
@@ -160,8 +173,6 @@ function setUp(t:Tenants,hq:Business,id:string,f:Item){
   setPassword(s,'owner',f.password);
   s.add('warehouses',{id:'pending',name:'Unassigned • drafts only',active:false});
   s.add('warehouses',{id:'main',name:f.name+' store',area:f.area||f.name,kind:'Store',ownership:'Company',active:true});
-  s.add('suppliers',{id:HQ_SUPPLIER,name:head.name,person:head.owner||'',phone:String(head.phone||'').replace(/\D/g,'').slice(-10),area:'Head Office',
-   address:head.address||'',active:true,terms:7,headOffice:true});
   copyProducts(hq.store,s,false);
   // The one-off clean-ups of the original database (pack photos, sample team) have nothing to do here.
   for(const v of [4,5])s.db.prepare('INSERT INTO migrations(version,applied_at) VALUES(?,?) ON CONFLICT DO NOTHING').run(v,new Date().toISOString());
@@ -245,9 +256,9 @@ export function hqCatalogue(t:Tenants){
 }
 
 // ── Stock requests ───────────────────────────────────────────────────────────
-// Requested (by the franchise) → Dispatched (Head Office bills it and sends it by courier) → Received (the franchise
-// counts what arrived; it goes into their stock with a bill from Head Office). Head Office can also decline, and the
-// franchise can cancel while nothing has been sent.
+// Requested (by the franchise) → Sent (Head Office bills it to the franchise, sends it by courier, and it goes into
+// the franchise's stock at once). Head Office can also decline. Requests sent before this rule were "Dispatched"
+// (waiting to be counted in) or "Received"; Tenants.tidy finishes the first kind.
 function requestStock(t:Tenants,id:string,a:Row,p:any){
  const f=t.get(id),hq=t.hq;
  requireThat(f.status==='Active','This franchise is paused');
@@ -267,16 +278,6 @@ function requestStock(t:Tenants,id:string,a:Row,p:any){
  const note=optional(p.note,'Note',500);
  return hq.tx(()=>hq.add('stock_requests',{number:nextNumber(hq.all('stock_requests'),'SR'),franchiseId:id,franchise:f.name,status:'Requested',
   date:today(),neededBy,note,lines,requestedBy:a.name,requestedById:a.id,history:stamp({},'Requested',a.name,note)}));
-}
-function ownRequest(t:Tenants,id:string,requestId:any){
- const r=t.hq.get('stock_requests',String(requestId||''));
- requireThat(r.franchiseId===id,'Stock request not found',404);
- return r;
-}
-function cancelRequest(t:Tenants,id:string,a:Row,p:any){
- const r=ownRequest(t,id,p.id);
- requireThat(r.status==='Requested','Only a request Head Office has not sent yet can be cancelled');
- return t.hq.tx(()=>t.hq.update('stock_requests',r.id,{status:'Cancelled',history:stamp(r,'Cancelled',a.name,optional(p.reason,'Reason',300))}));
 }
 function declineRequest(b:Business,a:Row,p:any){
  owner(a);
@@ -304,56 +305,45 @@ function dispatchRequest(t:Tenants,b:Business,a:Row,p:any){
  const sale=checkout(b,a,{customerId:f.customerId,method:'Credit',deliver:false,items,warehouseId:p.warehouseId,charges,
   notes:`Stock request ${r.number} for ${f.name} · ${courier}${tracking?' · '+tracking:''}`});
  b.update('orders',sale.id,{franchiseId:f.id,stockRequestId:r.id});
- // The batch dates of the stock that left, so the franchise's receipt keeps the same freshness dates.
+ // The batch dates of the stock that left, so the franchise's stock keeps the same freshness dates.
  const lots=b.all('movements').filter(m=>m.orderId===sale.id&&m.qty<0).map(m=>({productId:m.productId,packedOn:m.packedOn||'',bestBefore:m.bestBefore||''}));
- return b.update('stock_requests',r.id,{status:'Dispatched',lines,dispatch:{courier,tracking,at:new Date().toISOString(),by:a.name,charges,
-  orderId:sale.id,orderNumber:sale.number,invoiceId:sale.invoiceId,invoiceNumber:sale.invoiceNumber,amount:sale.amount,lots},
-  history:stamp(r,'Dispatched',a.name,courier+(tracking?' · '+tracking:''))});
+ const dispatch={courier,tracking,at:new Date().toISOString(),by:a.name,charges,orderId:sale.id,orderNumber:sale.number,
+  invoiceId:sale.invoiceId,invoiceNumber:sale.invoiceNumber,amount:sale.amount,lots};
+ // Last, so a franchise that cannot take the stock leaves Head Office's bill unmade too.
+ const delivered=deliver(t,f,lines,dispatch,r.number,a.name);
+ return b.update('stock_requests',r.id,{status:'Sent',lines,dispatch,delivered,history:stamp(r,'Sent',a.name,courier+(tracking?' · '+tracking:''))});
 }
-function receiveRequest(t:Tenants,id:string,b:Business,a:Row,p:any){
- const hq=t.hq,r=ownRequest(t,id,p.id),d=r.dispatch||{};
- requireThat(r.status==='Dispatched','Only stock Head Office has sent can be received');
- const s=b.store;
- const given=new Map<string,any>((Array.isArray(p.lines)?p.lines:[]).map((l:any)=>[String(l?.productId),l?.received]));
- const lines=r.lines.filter((l:Row)=>l.sent>0).map((l:Row)=>{
-  const got=integer(given.has(l.productId)?given.get(l.productId):l.sent,'Received quantity for '+l.name,0);
-  requireThat(got<=l.sent,'More '+l.name+' than Head Office sent');
-  return {...l,received:got};
+/** Stock Head Office sends goes straight into the franchise's store, at the billed rate with the courier charges
+ *  spread over it, so the franchise's profit & loss carries the right cost. Packs that share loose stock (a box of
+ *  6 eggs) arrive as that loose stock. */
+function deliver(t:Tenants,f:Row,lines:Row[],d:Item,number:string,by:string){
+ const s=t.store(f.id),sent=lines.filter((l:Row)=>l.sent>0);
+ return s.tx(()=>{
+  copyMissing(t.hq,s,sent.map((l:Row)=>l.productId));
+  const byStock=new Map<string,{productId:string;qty:number;value:number}>();
+  for(const l of sent){
+   const prod=s.get('products',l.productId),shared=prod.stockId&&prod.stockId!==prod.id;
+   const stockId=shared?prod.stockId:prod.id,conversion=shared?Number(prod.conversion)||1:1;
+   const x=byStock.get(stockId)||{productId:stockId,qty:0,value:0};
+   x.qty+=l.sent*conversion;x.value+=l.sent*l.rate;byStock.set(stockId,x);
+  }
+  const location=s.all('warehouses').find(w=>w.id==='main'&&w.active!==false)||s.all('warehouses').find(w=>w.active!==false&&w.id!=='pending');
+  requireThat(location,f.name+' has no stock location. Ask them to add one in Settings → Branch Management.');
+  const date=today(),division=config(s).divisions[0],goods=[...byStock.values()].reduce((n,x)=>n+x.value,0),charges=Number(d.charges)||0;
+  const actor={id:'head-office',name:'Head Office ('+by+')',role:'Owner'};
+  for(const x of byStock.values()){
+   const prod=s.get('products',x.productId),dated=prod.category==='Eggs'||!!prod.shelfTracking;
+   const lots=(d.lots||[]).filter((m:Row)=>m.productId===x.productId);
+   const packed=lots.map((m:Row)=>m.packedOn).filter(Boolean).sort()[0]||date;
+   const expiry=lots.map((m:Row)=>m.bestBefore).filter(Boolean).sort()[0]||addDays(date,Number(prod.shelfDays)||21);
+   const cost=Math.round((x.value+(goods?charges*x.value/goods:0))/x.qty);
+   writeMove(s,actor,{productId:x.productId,warehouseId:location!.id,lot:randomUUID(),batch:number,date,division,source:'Head Office',
+    type:'Receipt from Head Office',ref:number,reason:'Stock request '+number+' · '+d.invoiceNumber,qty:roundQty(x.qty),costPaise:cost,
+    ...(dated?{packedOn:packed<=date?packed:date,bestBefore:expiry>=date?expiry:date}:{})});
+  }
+  new Business(s).audit(actor,'Stock from Head Office',{id:number,number,invoiceNumber:d.invoiceNumber,amount:d.amount,products:sent.length});
+  return {at:new Date().toISOString(),location:location!.name,amount:d.amount};
  });
- requireThat(lines.some((l:Row)=>l.received>0),'Enter what arrived. If nothing arrived, call Head Office.');
- const note=optional(p.note,'Note',500);
- copyMissing(hq,s,lines.map((l:Row)=>l.productId));
- // One receipt line per stock item: packs that share loose stock (a box of 6 eggs) arrive as that loose stock.
- const byStock=new Map<string,{productId:string;qty:number;value:number}>();
- for(const l of lines){
-  if(!l.received)continue;
-  const prod=s.get('products',l.productId),shared=prod.stockId&&prod.stockId!==prod.id;
-  const stockId=shared?prod.stockId:prod.id,conversion=shared?Number(prod.conversion)||1:1;
-  const x=byStock.get(stockId)||{productId:stockId,qty:0,value:0};
-  x.qty+=l.received*conversion;x.value+=l.received*l.rate;byStock.set(stockId,x);
- }
- const date=today();
- const location=s.all('warehouses').find(w=>w.id==='main'&&w.active!==false)||s.all('warehouses').find(w=>w.active!==false&&w.id!=='pending');
- requireThat(location,'Add a stock location in Settings → Branch Management first');
- const receiptLines=[...byStock.values()].map(x=>{
-  const prod=s.get('products',x.productId),dated=prod.category==='Eggs'||!!prod.shelfTracking;
-  const lots=(d.lots||[]).filter((m:Row)=>m.productId===x.productId);
-  const packed=lots.map((m:Row)=>m.packedOn).filter(Boolean).sort()[0]||date;
-  const expiry=lots.map((m:Row)=>m.bestBefore).filter(Boolean).sort()[0]||addDays(date,Number(prod.shelfDays)||21);
-  return {productId:x.productId,unit:prod.baseUnit,qty:roundQty(x.qty),received:roundQty(x.qty),rejected:0,cost:Math.round(x.value/x.qty),tax:0,discount:0,batch:r.number,
-   ...(dated?{packedOn:packed<=date?packed:date,bestBefore:expiry>=date?expiry:date}:{})};
- });
- const amount=lines.reduce((n:number,l:Row)=>n+l.received*l.rate,0)+(d.charges||0);
- // The costs come from Head Office's bill, not from the person counting the boxes, so anyone who can add stock can receive it.
- const as={...a,role:'Owner'};
- const doc=inventoryDoc(b,as,{kind:'Receipt',op:'receive',date,warehouseId:location!.id,division:config(s).divisions[0],supplierId:HQ_SUPPLIER,
-  invoice:d.invoiceNumber||r.number,charges:d.charges||0,makeBill:false,lines:receiptLines,notes:'Stock from Head Office · '+r.number+(note?' · '+note:'')});
- const bill=b.execute(as,'bill',{supplierId:HQ_SUPPLIER,stockDocId:doc.id,date,reference:d.invoiceNumber||r.number,amount,due:addDays(date,7),notes:'Stock request '+r.number});
- const short=lines.some((l:Row)=>l.received<l.sent);
- const got=new Map(lines.map((l:Row)=>[l.productId,l.received]));
- return hq.tx(()=>hq.update('stock_requests',r.id,{status:'Received',lines:r.lines.map((l:Row)=>({...l,received:got.get(l.productId)??0})),
-  receipt:{at:new Date().toISOString(),by:a.name,note,short,docNumber:doc.number,billNumber:bill.number,amount},
-  history:stamp(r,short?'Received (some missing)':'Received',a.name,note)}));
 }
 
 // ── What Head Office sees ────────────────────────────────────────────────────
@@ -404,7 +394,7 @@ export function franchiseData(t:Tenants,id:string){
 // ── Live activity ────────────────────────────────────────────────────────────
 const rupees=(p:number)=>'₹'+(p/100).toLocaleString('en-IN',{maximumFractionDigits:2});
 const words=(action:string)=>action.replace(/([a-z])([A-Z])/g,'$1 $2').toLowerCase().replace(/^./,c=>c.toUpperCase());
-const QUIET=new Set(['Database initialized','Opened franchise view','Demo role switch']);
+const QUIET=new Set(['Database initialized','Opened franchise view','Demo role switch','Stock from Head Office']);
 /** One activity-log entry in plain words, or null for the ones not worth showing. */
 export function describe(a:Item,customer:(id:string)=>string):{kind:string;text:string;amount?:number}|null{
  const r=a.after||{},act=String(a.action||'');

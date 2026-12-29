@@ -102,11 +102,13 @@ test('Head Office creates a franchise: its own login, its own empty books, Head 
  }finally{await s.close()}
 });
 
-test('Stock request: the franchise asks, Head Office bills and sends it by courier, the franchise counts it in',async()=>{
+test('Stock request: the franchise only asks; Head Office bills it, sends it by courier, and it is in the franchise\'s stock',async()=>{
  const s=await server();
  try{
   const hq=await s.signIn('9876543210');
   const f=(await s.command(hq,'franchise',{name:'Velachery',person:'Selvi',password:'Farm@Test99'})).json.result;
+  const fs=s.tenants.store(f.id),fb=new Business(fs);
+  assert.equal(fs.all('suppliers').length,0,'Head Office is not one of the franchise\'s suppliers');
   const fo=await s.signIn('merchant.velachery');
   assert.equal((await s.command(fo,'stockRequest',{lines:[]})).status,400);
   const asked=await s.command(fo,'stockRequest',{lines:[{productId:'RASFVIVS',qty:20},{productId:'7ZANUY46',qty:60}],note:'For the weekend',neededBy:today()});
@@ -114,40 +116,55 @@ test('Stock request: the franchise asks, Head Office bills and sends it by couri
   const r=asked.json.result;assert.equal(r.number,'SR-1001');assert.equal(r.status,'Requested');
   assert.equal((await s.call('/api/workspace?page=inventory',{cookie:fo.cookie})).json.hqRequests.length,1);
   assert.equal((await s.call('/api/workspace?page=franchises',{cookie:hq.cookie})).json.stockRequests[0].franchise,'Velachery');
+  // Asking is the only thing a franchise does with Head Office.
+  for(const action of ['stockRequestDispatch','stockRequestDecline','stockRequestReceive','stockRequestCancel'])
+   assert.notEqual((await s.command(fo,action,{id:r.id})).status,200,action);
 
   // Head Office sends 18 boxes and 60 eggs at the franchise rates, with ₹200 courier charges.
-  assert.equal((await s.command(fo,'stockRequestDispatch',{id:r.id})).status,403,'only Head Office dispatches');
   const before=new Business(s.store).stock('7ZANUY46',s.warehouseId).onHand;
   const sent=await s.command(hq,'stockRequestDispatch',{id:r.id,warehouseId:s.warehouseId,courier:'ST Courier',tracking:'LR 4521',charges:20000,
    lines:[{productId:'RASFVIVS',qty:18,rate:6000},{productId:'7ZANUY46',qty:60,rate:1000}]});
   assert.equal(sent.status,200,sent.json.error);
-  const d=sent.json.result;assert.equal(d.status,'Dispatched');assert.equal(d.dispatch.courier,'ST Courier');
-  assert.equal(d.dispatch.amount,18*6000+60*1000+20000);
+  const d=sent.json.result;assert.equal(d.status,'Sent');assert.equal(d.dispatch.courier,'ST Courier');assert.equal(d.delivered.location,'Velachery store');
+  const billed=18*6000+60*1000+20000;
+  assert.equal(d.dispatch.amount,billed);
   assert.equal(new Business(s.store).stock('7ZANUY46',s.warehouseId).onHand,before-18*6-60,'Head Office stock left');
-  assert.equal(new Business(s.store).exposure(f.customerId),d.dispatch.amount,'the franchise owes it to Head Office');
+  assert.equal(new Business(s.store).exposure(f.customerId),billed,'the franchise owes it to Head Office');
   assert.equal((await s.command(hq,'stockRequestDispatch',{id:r.id,warehouseId:s.warehouseId,courier:'X',lines:[]})).status,400,'sent only once');
 
-  // 16 boxes arrive (2 broken); the loose eggs all arrive.
-  assert.match((await s.command(fo,'stockRequestReceive',{id:r.id,lines:[{productId:'RASFVIVS',received:19}]})).json.error,/More WHITE EGG 6Pcs Box than/);
-  const got=await s.command(fo,'stockRequestReceive',{id:r.id,lines:[{productId:'RASFVIVS',received:16}],note:'2 boxes broken'});
-  assert.equal(got.status,200,got.json.error);
-  const done=got.json.result;assert.equal(done.status,'Received');assert.equal(done.receipt.short,true);
-  const fs=s.tenants.store(f.id),fb=new Business(fs);
-  assert.equal(fb.stock('7ZANUY46').onHand,16*6+60,'boxes arrive as loose eggs');
-  const bill=fs.all('bills')[0];
-  assert.equal(bill.amount,16*6000+60*1000+20000,'what arrived, plus the courier charges');
-  assert.equal(bill.supplierId,'head-office');assert.equal(bill.reference,d.dispatch.invoiceNumber);
-  assert.equal((await s.command(fo,'stockRequestReceive',{id:r.id})).status,400,'received once');
-  const feed=(await s.call('/api/franchises/activity?branch='+f.id,{cookie:hq.cookie})).json.items;
-  assert.ok(feed.some((x:any)=>/Received Head Office stock · SR-1001 · some items missing/.test(x.text)));
-  assert.ok(feed.every((x:any)=>x.branch===f.id));
+  // It is in the franchise's stock at once, boxes as loose eggs, costed at the bill with the courier charges spread over it.
+  assert.equal(fb.stock('7ZANUY46').onHand,18*6+60);
+  const moves=fs.all('movements');
+  assert.equal(moves.length,1);assert.equal(moves[0].type,'Receipt from Head Office');assert.equal(moves[0].ref,'SR-1001');
+  assert.ok(Math.abs(moves[0].value-billed)<moves[0].qty,'stock value is what Head Office billed');
+  assert.equal(fs.all('bills').length+fs.all('stock_docs').length,0,'no supplier bill or goods receipt in the franchise\'s purchases');
+  // Selling it carries that cost into the franchise's profit & loss.
+  const c=(await s.command(fo,'customer',{name:'Lakshmi Stores',phone:'9000000001'})).json.result;
+  assert.equal((await s.command(fo,'checkout',{customerId:c.id,items:[{productId:'RASFVIVS',qty:2,rate:7500}],method:'Cash'})).status,200);
+  const board=(await s.call('/api/workspace?page=franchises',{cookie:hq.cookie})).json.franchiseBoard;
+  assert.equal(board[0].pnl.find((x:any)=>x.date===today()).cogs,12*moves[0].costPaise);
+  const feed=(await s.call('/api/franchises/activity',{cookie:hq.cookie})).json.items;
+  assert.ok(feed.some((x:any)=>x.branch==='main'&&/Sent stock to Velachery · SR-1001 · ST Courier/.test(x.text)));
+  assert.ok(feed.some((x:any)=>x.branch===f.id&&/Asked Head Office for stock · SR-1001/.test(x.text)));
+  assert.ok(fs.all('audits').some(x=>x.action==='Stock from Head Office'&&x.actor.startsWith('Head Office (')),"the franchise's log records it");
 
-  // A request can be declined, or cancelled by the franchise before it is sent.
+  // Head Office can decline a request, with a reason the franchise sees.
   const second=(await s.command(fo,'stockRequest',{lines:[{productId:'7ZANUY46',qty:5}]})).json.result;
   assert.equal((await s.command(hq,'stockRequestDecline',{id:second.id})).status,400,'a reason is needed');
   assert.equal((await s.command(hq,'stockRequestDecline',{id:second.id,reason:'Out of stock'})).json.result.status,'Declined');
-  const third=(await s.command(fo,'stockRequest',{lines:[{productId:'7ZANUY46',qty:5}]})).json.result;
-  assert.equal((await s.command(fo,'stockRequestCancel',{id:third.id})).json.result.status,'Cancelled');
+
+  // Franchises from before this rule: stock sent but not yet counted in goes in at start-up, and Head Office stops
+  // being their supplier.
+  const old=(await s.command(fo,'stockRequest',{lines:[{productId:'7ZANUY46',qty:5}]})).json.result;
+  s.store.update('stock_requests',old.id,{status:'Dispatched',lines:[{...old.lines[0],sent:5,rate:1000}],
+   dispatch:{courier:'Own van',charges:0,amount:5000,invoiceNumber:'INV-OLD',at:new Date().toISOString(),by:'Owner',lots:[]}});
+  fs.add('suppliers',{id:'head-office',name:'SAI BALAJI ORGANIC FARMS',headOffice:true,active:true});
+  s.tenants.tidy();
+  assert.equal(s.store.get('stock_requests',old.id).status,'Sent');
+  assert.equal(fb.stock('7ZANUY46').onHand,18*6+60-12+5);
+  assert.equal(fs.all('suppliers').length,0);
+  s.tenants.tidy();
+  assert.equal(fb.stock('7ZANUY46').onHand,18*6+60-12+5,'only once');
 
   // The nightly backup carries the franchise's own database and restores it.
   const all=dump(s.store);all.franchises={[f.id]:dump(fs)};

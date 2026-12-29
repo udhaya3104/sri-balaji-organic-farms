@@ -1,4 +1,4 @@
-import React,{useState,useEffect,useRef} from 'react';
+import React,{useState,useEffect,useRef,useContext} from 'react';
 import {Package,Boxes,Box,Coins,ShoppingBag,SlidersHorizontal,Plus,Download,Layers,Warehouse,Info,ChevronDown,ArrowRight,ChevronLeft,ChevronRight,X,Search,Settings2,FileText,Truck,CheckCircle2,ClipboardCheck,Trash2,BookOpen,ArrowDownToLine,ArrowUpFromLine,Hourglass,Repeat2,Store,Printer,ArrowLeftRight,Check,AlertTriangle} from 'lucide-react';
 import {type Props} from './pages';
 import {rupees,count} from './types';
@@ -6,6 +6,7 @@ import {roundQty,overview,units,value,match,total,projectLots,type Item} from '.
 import {StockDialog} from './stock-dialog';
 import {downloadReport} from './stock-export';
 import {Btn,Selector,Tabs,Hero,Modal,money} from './kit';
+import {BusinessName} from './business-name';
 export {Btn,Selector,Tabs,Hero,Modal,money};
 
 const art={'Eggs':'eggs',Seafood:'fish','Spices & Masala Powders':'spices','Egg Trays':'trays',Batter:'batter'};
@@ -48,6 +49,7 @@ const overviewCols=[stockProductCol,['unit','Unit'],['staged','Source Qty',r=>nu
  ...Object.entries({barcode:'Barcode',category:'Category',subcategory:'Subcategory',location:'Warehouse',opening:'Opening',out:'Outgoing',damage:'Damaged',reorder:'Reorder',expiry:'Expiry'}).map(([k,v])=>[k,v,null,true]),['pricePaise','Selling Price',r=>money(r.pricePaise),true],['retail','Retail Value',r=>money(r.retail),true],['actions','',()=> '•••']];
 export function Inventory(p:Props){
  const {w,item,params,navigate}=p;
+ const business=useContext(BusinessName);
  const page=item.path.split('/')[1];
  const [f,set]=useState<Item>({group:'category'}),[advanced,expand]=useState(false);
  const [dialog,show]=useState<any>(()=>params.has('doc')?w.stock_docs.find(x=>x.id===params.get('doc')):['Receipt','Opening','Transfer','Wastage','Adjustment'].includes(params.get('action')||'')?{kind:params.get('action'),itemId:params.get('line')}:null);
@@ -95,7 +97,7 @@ export function Inventory(p:Props){
  <div className="iv-box iv-health">{[['Products',w.products.length],['Physical',units(rows,'onHand')],['Reserved',units(rows,'reserved')],['Available',units(rows,'available')],['Low stock',rows.filter(x=>x.status==='Low stock').length],['Out of stock',rows.filter(x=>x.status==='Out of stock').length],['Near expiry · 30 days',units(rows.filter(r=>r.soon),'soon')],...(w.canCost?[['Wastage',money(-rows.flatMap(r=>r.entries).filter(m=>m.type==='Wastage').reduce((s,m)=>s+m.value,0))]]:[])].map(([k,v])=><div key={k as string}>{k}<strong>{v}</strong></div>)}</div>
  </>}:register(shared);
  return <div className="iv">
- <div className="iv-head"><h1>{item.title}</h1><span><Warehouse/>Sai Balaji Organic Farms</span>{pick('location',locs,'All Branches')}<div>{panel.buttons}{page!=='rules'&&<Btn icon={Download} onClick={()=>open('Export')}>Export</Btn>}</div></div>
+ <div className="iv-head"><h1>{item.title}</h1><span><Warehouse/>{business}</span>{pick('location',locs,'All Branches')}<div>{panel.buttons}{page!=='rules'&&<Btn icon={Download} onClick={()=>open('Export')}>Export</Btn>}</div></div>
  {panel.body}
  {overviewPage&&tasks.length>0&&<Grid title="Opening stock & receipts" cols={[['number','Reference'],['date','Date'],['kind','Document'],['invoice','Invoice'],['requestedBy','Staff'],statusCol]} rows={[...tasks].reverse()} open={show}/>}
  {detail&&<Modal title={detail.name||detail.number||'Movement details'} onClose={()=>inspect(null)} actions={<>{write&&detail.entries&&<Btn onClick={()=>{open('Adjustment',{productId:detail.productId,warehouseId:detail.warehouseId});inspect(null)}}>Adjust stock</Btn>}<Btn icon={X} onClick={()=>inspect(null)}>Close</Btn></>}>

@@ -202,7 +202,7 @@ export function upkeep(s:Store){
 if(process.env.NODE_ENV!=='test'){
  const demo=process.env.DEMO_MODE!=='false';
  const store=new Store(process.env.DATABASE_URL||process.env.DATABASE_PATH||'data/client.sqlite');initialize(store);
- const tenants=new Tenants(store);
+ const tenants=new Tenants(store);tenants.tidy();
  // The owner's sign-in comes from ADMIN_MOBILE and ADMIN_PASSWORD on the first start only; after that it is managed in Team members.
  const owner=ensureOwnerLogin(store,{phone:process.env.ADMIN_MOBILE,password:process.env.ADMIN_PASSWORD,reset:process.env.ADMIN_RESET==='true'});
  console.log(JSON.stringify({event:'owner_login',status:owner}));
