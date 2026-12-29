@@ -11,7 +11,7 @@ import {Store,requireThat,text,integer,today,addDays,isPostgres,type Row} from '
 import {Business} from './service.ts';
 import {setPassword,endSessions,checkPassword,loginId,mobile,canSignIn} from './auth.ts';
 import {pnlDays} from './pnl.ts';
-import {checkout,phone10} from './checkout.ts';
+import {checkout,sendOut,phone10} from './checkout.ts';
 import {writeMove,config} from './inventory.ts';
 import {saveCustomer,nextCode} from './customers.ts';
 import {nextNumber} from './purchasing.ts';
@@ -303,13 +303,18 @@ function dispatchRequest(t:Tenants,b:Business,a:Row,p:any){
  const items=lines.filter((l:Row)=>l.sent>0).map((l:Row)=>({productId:l.productId,qty:l.sent,rate:l.rate}));
  requireThat(items.length,'Enter how many to send');
  const charges=integer(p.charges||0,'Courier charges');
- // An ordinary credit bill to the franchise: stock leaves Head Office and the amount shows in Receivables.
- const sale=checkout(b,a,{customerId:f.customerId,method:'Credit',deliver:false,items,warehouseId:p.warehouseId,charges,
+ // An ordinary credit bill to the franchise, so the amount shows in Receivables. It is a delivery that leaves at
+ // once by courier, so POS → Deliveries shows it on the way, from which store to which franchise, until it is marked delivered.
+ const to=[f.address,f.area].filter(Boolean).join(', ')||f.name;
+ const sale=checkout(b,a,{customerId:f.customerId,method:'Credit',deliver:true,address:to,deliveryDate:today(),items,warehouseId:p.warehouseId,charges,
   notes:`Stock request ${r.number} for ${f.name} · ${courier}${tracking?' · '+tracking:''}`});
+ const from=b.get('warehouses',b.all('order_items').find((i:Row)=>i.orderId===sale.id)!.warehouseId);
+ const at=new Date().toISOString();
+ sendOut(b,a,b.get('orders',sale.id),{dispatchedAt:at,courier,tracking,from:from.name,fromId:from.id,to:f.name,franchiseId:f.id,stockRequest:r.number});
  b.update('orders',sale.id,{franchiseId:f.id,stockRequestId:r.id});
  // The batch dates of the stock that left, so the franchise's stock keeps the same freshness dates.
  const lots=b.all('movements').filter(m=>m.orderId===sale.id&&m.qty<0).map(m=>({productId:m.productId,packedOn:m.packedOn||'',bestBefore:m.bestBefore||''}));
- const dispatch={courier,tracking,at:new Date().toISOString(),by:a.name,charges,orderId:sale.id,orderNumber:sale.number,
+ const dispatch={courier,tracking,at,by:a.name,charges,from:from.name,fromId:from.id,to,orderId:sale.id,orderNumber:sale.number,
   invoiceId:sale.invoiceId,invoiceNumber:sale.invoiceNumber,amount:sale.amount,lots};
  // Last, so a franchise that cannot take the stock leaves Head Office's bill unmade too.
  const delivered=deliver(t,f,lines,dispatch,r.number,a.name);

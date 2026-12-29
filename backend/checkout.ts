@@ -1,7 +1,8 @@
 // POS checkout and simple deliveries.
 // One checkout saves the order, the bill and the money taken at the counter together:
 // paid in full, paid in part (the rest goes on the customer's account) or all on credit.
-// A delivery order then moves To dispatch → Dispatched (date, time, vehicle) → Delivered.
+// A delivery order then moves To dispatch → Dispatched (date, time, vehicle) → Delivered. Stock Head Office sends
+// a franchise is a delivery order that starts Dispatched, by courier.
 import {requireThat,integer,text,today,DomainError,type Row} from './db.ts';
 import {consume,local} from './inventory.ts';
 
@@ -101,6 +102,13 @@ export function dispatchOrder(b:any,actor:Row,p:any){
  const driverPhone=phone10(p.driverPhone,'Driver mobile number');
  const driverId=p.driverId?b.get('drivers',String(p.driverId)).id:null;
  const at=moment(p.at,'dispatch');
+ sendOut(b,actor,o,{dispatchedAt:at,vehicle,driver,driverPhone,driverId});
+ b.notify('delivery',o.customerId,`Order ${o.number} is on the way. Vehicle ${vehicle}.`,'dispatch:'+o.id);
+ return b.get('orders',o.id);
+}
+/** Takes an order's held stock out and marks it on its way. The details say how: a vehicle and driver, or (stock
+ *  sent to a franchise, backend/franchise.ts) a courier, with where it went from and to. */
+export function sendOut(b:any,actor:Row,o:Row,details:Record<string,any>){
  for(const i of b.all('order_items').filter((x:Row)=>x.orderId===o.id)){
   const q=i.qty-(i.delivered||0)-(i.cancelled||0)-(i.inTransit||0);
   if(q<=0)continue;
@@ -113,9 +121,7 @@ export function dispatchOrder(b:any,actor:Row,p:any){
   b.update('order_items',i.id,{inTransit:(i.inTransit||0)+q});
  }
  b.deriveOrder(o.id);
- b.update('orders',o.id,{delivery:{...(o.delivery||{address:o.address,date:o.deliveryDate}),status:'Dispatched',dispatchedAt:at,vehicle,driver,driverPhone,driverId,dispatchedBy:actor.name}});
- b.notify('delivery',o.customerId,`Order ${o.number} is on the way. Vehicle ${vehicle}.`,'dispatch:'+o.id);
- return b.get('orders',o.id);
+ b.update('orders',o.id,{delivery:{...(o.delivery||{address:o.address,date:o.deliveryDate}),status:'Dispatched',dispatchedBy:actor.name,...details}});
 }
 
 export function deliverOrder(b:any,actor:Row,p:any){
@@ -123,7 +129,8 @@ export function deliverOrder(b:any,actor:Row,p:any){
  requireThat(['Dispatched','Partially dispatched'].includes(o.status)&&o.delivery?.status==='Dispatched','Dispatch this order before marking it delivered');
  requireThat(!openStops(b,o.id),'This order is on a delivery trip. Complete it there.');
  const at=moment(p.at,'delivery');
- requireThat(at>=o.delivery.dispatchedAt,'Delivery time is before the dispatch time');
+ // Times are entered to the minute; a send stamped by the server (stock to a franchise) carries seconds, so compare minutes.
+ requireThat(at.slice(0,16)>=String(o.delivery.dispatchedAt).slice(0,16),'Delivery time is before the dispatch time');
  for(const i of b.all('order_items').filter((x:Row)=>x.orderId===o.id))
   if(i.inTransit)b.update('order_items',i.id,{delivered:(i.delivered||0)+i.inTransit,inTransit:0});
  b.deriveOrder(o.id);

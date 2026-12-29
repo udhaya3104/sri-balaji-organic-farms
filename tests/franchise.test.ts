@@ -141,6 +141,14 @@ test('Stock request: the franchise only asks; Head Office bills it, sends it by 
   assert.equal(new Business(s.store).exposure(f.customerId),billed,'the franchise owes it to Head Office');
   assert.equal((await s.command(hq,'stockRequestDispatch',{id:r.id,warehouseId:s.warehouseId,courier:'X',lines:[]})).status,400,'sent only once');
   assert.equal((await s.call('/api/franchises/waiting',{cookie:hq.cookie})).json.items.length,0,'nothing waiting once sent');
+  // It shows in Head Office's Deliveries as on its way by courier, from which store to which franchise.
+  const trip=s.store.get('orders',d.dispatch.orderId);
+  assert.equal(trip.delivery.status,'Dispatched');assert.equal(trip.delivery.courier,'ST Courier');assert.equal(trip.delivery.tracking,'LR 4521');
+  assert.equal(trip.delivery.from,'Farm');assert.equal(trip.delivery.to,'Velachery');assert.equal(trip.delivery.stockRequest,'SR-1001');
+  assert.equal(d.dispatch.from,'Farm');
+  // The form sends the time to the minute (India time), the same minute as the send.
+  const arrived=await s.command(hq,'deliverOrder',{id:trip.id,at:new Date(Date.now()+330*60_000).toISOString().slice(0,16),note:'Courier confirmed'});
+  assert.equal(arrived.status,200,arrived.json.error);assert.equal(arrived.json.result.delivery.status,'Delivered');
 
   // It is in the franchise's stock at once, boxes as loose eggs, costed at the bill with the courier charges spread over it.
   assert.equal(fb.stock('7ZANUY46').onHand,18*6+60);

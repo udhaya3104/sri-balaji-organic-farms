@@ -97,6 +97,8 @@
 .dl-bar .co-search{flex:1 1 320px;max-width:560px}
 .dl-select{display:flex;align-items:center;gap:7px;border:1px solid #cfbfae;border-radius:10px;background:#fffdfa;padding:0 6px 0 11px;min-height:44px;color:#1d5b2a;flex:none}
 .dl-select select{border:0;background:none;font:inherit;font-weight:600;color:#20170f;padding:8px 2px;cursor:pointer}
+/* .iv label is a grid (inventory.css); these filters keep their icon beside the dropdown. */
+.iv label.dl-select{display:flex;gap:7px;font-size:14px}
 @media (max-width:640px){.dl-select{flex:1 1 calc(50% - 6px)}.dl-select select{width:100%}}
 .dl-list{list-style:none;margin:0;padding:0;display:grid;gap:10px}
 .dl-list>li{display:grid;grid-template-columns:minmax(200px,1.1fr) minmax(220px,1.3fr) minmax(200px,1.2fr) minmax(360px,1.8fr) 150px;gap:14px;align-items:center;background:#fffdfa;border:1px solid var(--stroke);border-radius:12px;padding:13px 16px;box-shadow:0 4px 14px #39271106}
@@ -106,6 +108,9 @@
 .dl-contact a{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:7px;border:1px solid var(--stroke);background:#fffdf9;color:#17521f}
 .dl-where>span{display:flex;align-items:flex-start;gap:6px;font-weight:600;color:#1d1813}
 .dl-where>span svg{flex:none;margin-top:2px;color:#9a3412}
+/* Where it left from → where it goes; stock sent to a franchise is marked as such (pos-deliveries.tsx). */
+.dl-where>span.dl-route{align-items:center;color:#17521f;margin-bottom:5px;flex-wrap:wrap}.dl-where>span.dl-route svg{margin-top:0;color:#17521f}
+.dl-kind{display:inline-flex;align-items:center;gap:5px;margin-top:6px;padding:3px 9px;border-radius:999px;background:#eef6ea;color:#17521f;font-size:12px;font-weight:700}
 .dl-what>span{font-weight:600;color:#1d1813}
 .dl .dl-what em{font-style:normal;color:#9a3412!important;font-weight:700}
 .dl-steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:6px}

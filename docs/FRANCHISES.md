@@ -46,10 +46,11 @@ Asking Head Office for stock is the only thing a franchise does with Head Office
    - sets how many to send, never more than the franchise asked for, nor more than the location has when it counts that stock. A line that is too high turns red and says why. If the location does not count that stock, the screen says so: add the stock in Inventory to have it checked;
    - sets the rate (it starts from the rule in Franchise Settings);
    - enters the courier or transport, the tracking/LR number and any courier charges;
-   - clicks **Bill and send**. This makes a credit bill to the franchise and takes the stock out of that location. The amount shows in Receivables.
-4. The stock goes into the franchise's main location at once, with the same batch dates. Its cost is the billed rate with the courier charges spread over it, so the franchise's profit & loss shows the right cost of goods. Stock Movements shows it as "Receipt from Head Office".
-5. Head Office can also **Decline** with a reason, which the franchise sees.
-6. If something arrives broken or short, the franchise records it in **Wastage & Damage** like any loss and tells Head Office, which can give a credit note.
+   - clicks **Bill and send**. A confirmation popup first lists every product: asked, sending, the difference and the amount. Products sent short or not at all are marked, with a warning that the franchise gets, and is billed for, only what is sent. It also shows the store it goes from, the franchise it goes to, the courier and LR, and the bill total. **Yes, bill and send** makes a credit bill to the franchise and takes the stock out of that location. The amount shows in Receivables. **Go back and change** returns to the sheet.
+4. The send shows in **POS → Deliveries → Dispatched**, marked "Stock to franchise" with the SR number, from the store to the franchise, with the courier and LR. Filter **Stock to franchises** (or search by SR, courier or LR) to follow them, and click **Delivered** when the courier confirms. The request's Sent view shows the same From, To, Courier and delivery status, and has a **See in Deliveries** button.
+5. The stock goes into the franchise's main location at once, with the same batch dates. Its cost is the billed rate with the courier charges spread over it, so the franchise's profit & loss shows the right cost of goods. Stock Movements shows it as "Receipt from Head Office".
+6. Head Office can also **Decline**. A popup asks for the reason: pick a common one (out of stock, not enough right now, will send with the next lot, quantity too high, product not available) or type what happened. The franchise sees it.
+7. If something arrives broken or short, the franchise records it in **Wastage & Damage** like any loss and tells Head Office, which can give a credit note.
 
 What a franchise owes for stock is kept at Head Office: the franchise's customer in Receivables, and "Owes Head Office" on its card. Record their payments there.
 

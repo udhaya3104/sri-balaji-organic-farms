@@ -300,7 +300,8 @@ function RequestDialog({ctx,id}:any){
  const [lines,setLines]=useState<Item[]>(()=>(r?.lines||[]).map((l:Item)=>{const can=sendable(w,l.productId,start);
   return {...l,send:String(can==null?l.qty:Math.min(l.qty,can)),rate:String(transferRate(product(l.productId),rule)/100)}}));
  const [d,setD]=useState({courier:'',tracking:'',charges:''});
- const [ask,setAsk]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ // Sending and declining each ask in a popup of their own: confirm what goes, or give the reason.
+ const [step,setStep]=useState<''|'confirm'|'decline'>(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
  if(!r)return <Modal title="Request not found" light onClose={close} actions={<Btn icon={X} onClick={close}>Close</Btn>}><p>This request is no longer here.</p></Modal>;
  const couriers=[...new Set<string>((w.stockRequests||[]).map((x:Item)=>x.dispatch?.courier).filter(Boolean))];
  const paise=(v:string)=>Math.round((Number(v)||0)*100);
@@ -321,19 +322,25 @@ function RequestDialog({ctx,id}:any){
   setBusy(true);setError('');
   const res=await command('stockRequestDispatch',{id:r.id,warehouseId:loc,courier:d.courier.trim(),tracking:d.tracking.trim(),charges:paise(d.charges),
    lines:lines.map(l=>({productId:l.productId,qty:Number(l.send)||0,rate:paise(l.rate)}))});
-  setBusy(false);if(res?.failed)setError(res.error);
+  setBusy(false);if(res?.failed)setError(res.error);else setStep('');
  }
  async function decline(why:string){
-  setBusy(true);setError('');const res=await command('stockRequestDecline',{id:r.id,reason:why});setBusy(false);setAsk(false);if(res?.failed)setError(res.error);
+  setBusy(true);setError('');const res=await command('stockRequestDecline',{id:r.id,reason:why});setBusy(false);if(res?.failed)setError(res.error);else setStep('');
  }
+ const back=()=>{setStep('');setError('')};
+ const fromName=locations.find((x:Item)=>x.id===loc)?.name||'';
+ const order=r.dispatch?(w.orders||[]).find((o:Item)=>o.id===r.dispatch.orderId):null;
+ const trip=order?.delivery?.status==='Delivered'?'Delivered · '+when(order.delivery.deliveredAt):order?.delivery?.status==='Dispatched'?'On the way':'';
  const open=r.status==='Requested';
  const head=<div className="iv-fields pu-figures">{[['Franchise',r.franchise],['Asked by',r.requestedBy+' · '+dateLabel(r.date)],['Needed by',r.neededBy?dateLabel(r.neededBy):'Not given'],['Status',tag(requestLabel(r.status))]].map(([k,v]:any)=><div key={k}>{k}<strong>{v}</strong></div>)}</div>;
  return <Modal wide title={'Stock request '+r.number} Icon={Send} desc={r.franchise+' · '+r.lines.length+' products'} onClose={close}
-  actions={open?<>{problem&&<span className={'fr-picked'+(over?' fr-neg':'')} role={over?'alert':undefined}>{problem}</span>}<Btn icon={Ban} onClick={()=>setAsk(true)}>Decline</Btn><Btn icon={X} onClick={close}>Close</Btn>
-   <Btn primary icon={Truck} disabled={!!problem||busy} title={problem} onClick={dispatch}>{busy?'Sending…':'Bill and send · '+money(total)}</Btn></>
-   :<>{r.dispatch?.invoiceId&&<Btn icon={ReceiptText} onClick={()=>{close();navigate('pos/billing','invoice='+r.dispatch.invoiceId)}}>Open bill {r.dispatch.invoiceNumber}</Btn>}<Btn primary icon={Check} onClick={close}>Done</Btn></>}>
-  {error&&<div className="iv-error" role="alert"><AlertTriangle/>{error}</div>}
-  {ask&&<Ask label={`Decline ${r.number}? ${r.franchise} sees the reason.`} busy={busy} onCancel={()=>setAsk(false)} confirm={decline}/>}
+  actions={open?<>{problem&&<span className={'fr-picked'+(over?' fr-neg':'')} role={over?'alert':undefined}>{problem}</span>}<Btn icon={Ban} onClick={()=>{setError('');setStep('decline')}}>Decline</Btn><Btn icon={X} onClick={close}>Close</Btn>
+   <Btn primary icon={Truck} disabled={!!problem||busy} title={problem} onClick={()=>{setError('');setStep('confirm')}}>{'Bill and send · '+money(total)}</Btn></>
+   :<>{order&&<Btn icon={Truck} onClick={()=>{close();navigate('pos/deliveries')}}>See in Deliveries</Btn>}{r.dispatch?.invoiceId&&<Btn icon={ReceiptText} onClick={()=>{close();navigate('pos/billing','invoice='+r.dispatch.invoiceId)}}>Open bill {r.dispatch.invoiceNumber}</Btn>}<Btn primary icon={Check} onClick={close}>Done</Btn></>}>
+  {error&&!step&&<div className="iv-error" role="alert"><AlertTriangle/>{error}</div>}
+  {step==='confirm'&&<ConfirmSend r={r} lines={lines} paise={paise} from={fromName} courier={d.courier.trim()} tracking={d.tracking.trim()} charges={paise(d.charges)}
+   total={total} busy={busy} error={error} back={back} send={dispatch}/>}
+  {step==='decline'&&<DeclineRequest r={r} busy={busy} error={error} back={back} decline={decline}/>}
   {head}
   {r.note&&<div className="iv-note"><Info/><span>Note from {r.franchise}: {r.note}</span></div>}
   {open?<>
@@ -355,7 +362,9 @@ function RequestDialog({ctx,id}:any){
    {uncounted.length>0&&<div className="iv-note pl-warn"><AlertTriangle/><span>{locations.find((x:Item)=>x.id===loc)?.name||'This location'} does not count stock for {uncounted.length===1?uncounted[0].name:uncounted.length+' of these products'}, so what is there cannot be checked. Add that stock in Inventory → Stock Overview to have it checked.</span></div>}
    <div className="iv-note"><Info/><span>Rates start from the {rule==='cost'?'purchase cost':rule==='selling'?'selling price':'franchise rate'} (Franchise Settings). Sending makes a credit bill to {r.franchise}, takes the stock out of {locations.find((x:Item)=>x.id===loc)?.name||'the location'} and adds it to {r.franchise}'s stock.</span></div>
   </>:<>
-   {r.dispatch&&<div className="iv-fields pu-figures">{[['Sent by',r.dispatch.courier],['Tracking / LR',r.dispatch.tracking||'—'],['Sent',when(r.dispatch.at)+' · '+r.dispatch.by],['Bill',r.dispatch.invoiceNumber+' · '+money(r.dispatch.amount)]].map(([k,v]:any)=><div key={k}>{k}<strong>{v}</strong></div>)}</div>}
+   {r.dispatch&&<div className="iv-fields pu-figures">{[...(r.dispatch.from?[['From',r.dispatch.from]]:[]),['To',r.franchise+(r.dispatch.to&&r.dispatch.to!==r.franchise?' · '+r.dispatch.to:'')],
+    ['Courier',r.dispatch.courier],['Tracking / LR',r.dispatch.tracking||'—'],['Sent',when(r.dispatch.at)+' · '+r.dispatch.by],['Bill',r.dispatch.invoiceNumber+' · '+money(r.dispatch.amount)],
+    ...(trip?[['Delivery',trip]]:[])].map(([k,v]:any)=><div key={k}>{k}<strong>{v}</strong></div>)}</div>}
    {r.declined&&<div className="iv-note pl-warn"><Ban/><span>Declined by {r.declined.by}: {r.declined.reason}</span></div>}
    <div className="fin-lines fr-sent"><div className="fin-lines-head"><span>Product</span><span>Asked</span><span>Sent</span><span>Rate</span><span>Amount</span></div>
     {r.lines.map((l:Item)=><div key={l.productId}><span><b>{l.name}</b><small>{l.unit}</small></span><span>{count(l.qty)}</span><span>{l.sent==null?'—':count(l.sent)}</span>
@@ -363,6 +372,36 @@ function RequestDialog({ctx,id}:any){
     {r.dispatch?.charges>0&&<div className="fr-charges"><span>Courier charges</span><span/><span/><span/><strong>{money(r.dispatch.charges)}</strong></div>}</div>
   </>}
   <section className="iv-box"><h2>What happened</h2><Steps rows={r.history||[]}/></section>
+ </Modal>;
+}
+
+/** Before billing: what goes against what was asked, every line, with the ones that differ marked; from where, to whom, by which courier. */
+function ConfirmSend({r,lines,paise,from,courier,tracking,charges,total,busy,error,back,send}:any){
+ const rows=lines.map((l:Item)=>({...l,n:Number(l.send)||0}));
+ const differ=rows.filter((l:Item)=>l.n!==l.qty);
+ return <Modal wide Icon={Truck} title={'Send to '+r.franchise+'?'} desc={differ.length?`${differ.length} of ${rows.length} products are not what they asked for`:'Exactly what they asked for'} onClose={back}
+  actions={<><Btn icon={ArrowLeft} onClick={back}>Go back and change</Btn><Btn primary icon={Check} disabled={busy} onClick={send}>{busy?'Sending…':'Yes, bill and send · '+money(total)}</Btn></>}>
+  {error&&<div className="iv-error" role="alert"><AlertTriangle/>{error}</div>}
+  {differ.length?<div className="iv-note pl-warn fr-mismatch"><AlertTriangle/><span><b>Not the same as {r.franchise}'s request.</b> {differ.map((l:Item)=>`${l.name}: asked ${count(l.qty)}, sending ${count(l.n)}`).join(' · ')}. They get only what you send, and the bill is only for that.</span></div>
+   :<div className="iv-note"><Check/><span>You are sending exactly what {r.franchise} asked for.</span></div>}
+  <div className="fin-lines fr-confirm"><div className="fin-lines-head"><span>Product</span><span>Asked</span><span>Sending</span><span>Difference</span><span>Amount</span></div>
+   {rows.map((l:Item)=><div key={l.productId} className={l.n!==l.qty?'off':''}><span><b>{l.name}</b><small>{l.unit}</small></span><span>{count(l.qty)}</span><strong>{count(l.n)}</strong>
+    <span>{l.n===l.qty?'Same':l.n?count(l.qty-l.n)+' fewer':'Not sending'}</span><strong>{money(l.n*paise(l.rate))}</strong></div>)}
+   {charges>0&&<div className="fr-charges"><span>Courier charges</span><span/><span/><span/><strong>{money(charges)}</strong></div>}</div>
+  <div className="iv-fields pu-figures">{[['From',from],['To',r.franchise],['Courier',courier+(tracking?' · '+tracking:'')],['Credit bill to '+r.franchise,money(total)]]
+   .map(([k,v])=><div key={k}>{k}<strong>{v}</strong></div>)}</div>
+ </Modal>;
+}
+const DECLINE_REASONS=['Out of stock','Not enough stock right now','Will send with the next lot','Quantity is too high','Product not available'];
+/** Declining needs a reason, which the franchise sees: pick a common one or type what happened. */
+function DeclineRequest({r,busy,error,back,decline}:any){
+ const [why,setWhy]=useState('');
+ const reason=why.trim();
+ return <Modal Icon={Ban} title={'Decline '+r.number+'?'} desc={r.franchise+' sees the reason'} onClose={back}
+  actions={<><Btn icon={ArrowLeft} onClick={back}>Go back</Btn><Btn primary className="fr-danger" icon={Ban} disabled={!reason||busy} title={reason?'':'Choose or type the reason'} onClick={()=>decline(reason)}>{busy?'Declining…':'Decline request'}</Btn></>}>
+  {error&&<div className="iv-error" role="alert"><AlertTriangle/>{error}</div>}
+  <div className="fr-reasons" role="group" aria-label="Common reasons">{DECLINE_REASONS.map(x=><button type="button" className="fr-reason" key={x} aria-pressed={why===x} onClick={()=>setWhy(x)}>{x}</button>)}</div>
+  <div className="fin-grid fr-why"><label>Reason<textarea value={why} maxLength={300} rows={3} autoFocus placeholder="Choose one above, or type what happened" onChange={e=>setWhy(e.target.value)}/></label></div>
  </Modal>;
 }
 
