@@ -296,6 +296,8 @@ function dispatchRequest(t:Tenants,b:Business,a:Row,p:any){
  const lines=r.lines.map((l:Row)=>{
   const x=given.get(l.productId)||{};
   const sent=integer(x.qty??0,'Quantity to send for '+l.name,0);
+  // Never more than the franchise asked for; whether Head Office has that much is checked by the bill itself.
+  requireThat(sent<=l.qty,`${f.name} asked for ${l.qty} ${l.unit} of ${l.name}. Send that many or fewer.`);
   return {...l,sent,rate:sent?integer(x.rate,'Rate for '+l.name,1):0};
  });
  const items=lines.filter((l:Row)=>l.sent>0).map((l:Row)=>({productId:l.productId,qty:l.sent,rate:l.rate}));
@@ -347,6 +349,11 @@ function deliver(t:Tenants,f:Row,lines:Row[],d:Item,number:string,by:string){
 }
 
 // ── What Head Office sees ────────────────────────────────────────────────────
+/** Stock requests not yet sent or declined, oldest first: the app polls this to sound an alert at Head Office. */
+export function waiting(t:Tenants){
+ return t.hq.all('stock_requests').filter(r=>r.status==='Requested').map(r=>({id:r.id,number:r.number,franchise:r.franchise,franchiseId:r.franchiseId,
+  date:r.date,neededBy:r.neededBy||'',note:r.note||'',products:r.lines.length,units:sum(r.lines,'qty'),by:r.requestedBy||'',at:r.createdAt}));
+}
 /** Per franchise: today's bills, dues, day-by-day sales and P&L, salaries by person and the team. */
 export function board(t:Tenants){
  const day=today(),month=day.slice(0,7),hq=t.business(HQ);

@@ -18,9 +18,11 @@ type SidebarProps = {
   navigate: (target:string) => void;
   switchUser: (id:string) => void;
   signOut: () => void;
+  /** Numbers shown beside menu items, such as stock requests waiting at Head Office. */
+  counts?: Record<string,number>;
 };
 
-export function Sidebar({route, name, boot, open, close, navigate, switchUser, signOut}: SidebarProps) {
+export function Sidebar({route, name, boot, open, close, navigate, switchUser, signOut, counts={}}: SidebarProps) {
   const {group, active} = route;
   const parent = group.direct ? null : group.title;
   const [expanded, setExpanded] = useState(parent);
@@ -87,7 +89,8 @@ export function Sidebar({route, name, boot, open, close, navigate, switchUser, s
           const selected = module === group;
           const opened = expanded === module.title;
           const id = 'nav-' + module.items[0].path.split('/')[0];
-          const label = <><Icon size={19} strokeWidth={1.7} aria-hidden/><span>{module.title}</span></>;
+          const here = items.reduce((n, item) => n + (counts[item.path] || 0), 0);
+          const label = <><Icon size={19} strokeWidth={1.7} aria-hidden/><span>{module.title}</span>{here > 0 && !opened && <b className="nav-count">{here}</b>}</>;
           const row = 'module-row' + (selected?' active':'');
           if (module.direct) return <a key={id} className={row} ref={selected?current:null}
             href={'/'+items[0].path} aria-current={selected?'page':undefined}
@@ -100,7 +103,7 @@ export function Sidebar({route, name, boot, open, close, navigate, switchUser, s
             <div id={id} className="module-children" inert={!opened} aria-hidden={!opened}>
               <div>{items.map(item => <a key={item.path} href={'/'+item.path}
                 ref={item===active?current:null} aria-current={item===active?'page':undefined}
-                onClick={e=>follow(e,item.path)}>{posIcon(item.path)}{item.title}</a>)}</div>
+                onClick={e=>follow(e,item.path)}>{posIcon(item.path)}{item.title}{counts[item.path]>0&&<b className="nav-count" aria-label={counts[item.path]+' waiting'}>{counts[item.path]}</b>}</a>)}</div>
             </div>
           </div>
         })}

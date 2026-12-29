@@ -14,7 +14,7 @@ import {Business,can,modules,validDate} from './service.ts';
 import {initialize,importRecords,readProducts} from './import-client.ts';
 import {receiptPage} from './receipt.ts';
 import {purgeTrash} from './catalogue.ts';
-import {Tenants,HQ,franchiseConfig,hqFranchiseData,franchiseData,hqCatalogue,activity} from './franchise.ts';
+import {Tenants,HQ,franchiseConfig,hqFranchiseData,franchiseData,hqCatalogue,activity,waiting} from './franchise.ts';
 type Options={demo?:boolean;origins?:string[];ipHeader?:string;apiOnly?:boolean;files?:Bucket|null;backup?:()=>Promise<BackupResult>;restoreToken?:string;tenants?:Tenants};
 const printScript=readFileSync(new URL('../public/print.js',import.meta.url),'utf8');
 // Head Office and every franchise sign in on the same page. A franchise's session token starts with the
@@ -154,6 +154,11 @@ export function createApp(store:Store,{demo=true,origins=[],ipHeader='',apiOnly=
  // Head Office: what is happening right now across every branch.
  app.get('/api/franchises/activity',(req:any,res,next)=>{try{requireThat(req.ctx.tenant===HQ&&can(req.actor,'franchises'),'Access denied',403);
   res.json({items:activity(tenants,{branch:String(req.query.branch||''),limit:Number(req.query.limit)||50}),at:new Date().toISOString()})}catch(e){next(e)}});
+ // Head Office's owner: stock requests waiting to be sent. The app asks every few seconds and sounds an alert for new
+ // ones, also while the owner is looking inside a franchise.
+ app.get('/api/franchises/waiting',(req:any,res,next)=>{try{const {session:sess,ctx}=req;
+  requireThat(sess.tenant===HQ&&ctx.homeUser.role==='Owner'&&!ctx.homeUser.tenantOff?.includes('franchises'),'Access denied',403);
+  res.json({items:waiting(tenants)})}catch(e){next(e)}});
  inventoryFiles(app,files);
  // Owner-only view of the nightly backup → R2 → restore check, and a way to run it now. Head Office only:
  // the backup covers every franchise too.

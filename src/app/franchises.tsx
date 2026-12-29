@@ -1,7 +1,7 @@
 // Franchises (Head Office only). Each franchise is its own business with its own login; here Head Office adds
 // them, sees how each one is doing (sales, money, profit, salaries), sends the stock they ask for, watches what is
 // happening in every branch as it happens, looks after their logins and sets what every franchise can use.
-import React,{useState,useEffect} from 'react';
+import React,{useState,useEffect,useRef} from 'react';
 import {Building2,Store,Plus,Eye,Pencil,KeyRound,Power,Search,SlidersHorizontal,Repeat2,Activity,Radio,Truck,Package,ReceiptText,Wallet,
  IndianRupee,TrendingUp,Users,Clock,Check,X,Copy,AlertTriangle,Info,ArrowLeft,ChevronRight,Send,ShoppingCart,LogIn,Scale,Ban,ToggleRight} from 'lucide-react';
 import {type Props} from './pages';
@@ -42,6 +42,10 @@ export function Franchises(p:Props){
  const [dialog,setDialog]=useState<any>(null);
  const query=params.toString();
  useEffect(()=>{if(params.get('new')==='franchise')setDialog({type:'form'})},[item.path,query]);// eslint-disable-line react-hooks/exhaustive-deps
+ // The new-request alert opens one request (?request=<id>) once the fresh list has it.
+ const opened=useRef('');
+ const asked=params.get('request')||'';
+ useEffect(()=>{if(asked&&asked!==opened.current&&((w as Item).stockRequests||[]).some((r:Item)=>r.id===asked)){opened.current=asked;setDialog({type:'request',id:asked})}},[asked,w]);
  const board:Item[]=(w as Item).franchiseBoard||[];
  const ctx={...p,board,open:setDialog,close:()=>setDialog(null)};
  const path=item.path;
@@ -301,11 +305,18 @@ function RequestDialog({ctx,id}:any){
  const couriers=[...new Set<string>((w.stockRequests||[]).map((x:Item)=>x.dispatch?.courier).filter(Boolean))];
  const paise=(v:string)=>Math.round((Number(v)||0)*100);
  const total=sum(lines,l=>(Number(l.send)||0)*paise(l.rate))+paise(d.charges);
- const over=lines.find(l=>{const can=sendable(w,l.productId,loc);return can!=null&&(Number(l.send)||0)>can});
- const problem=!loc?'Choose where the stock goes out from':!lines.some(l=>Number(l.send)>0)?'Enter how many to send'
+ // Never more than they asked for, and never more than this location has (when it counts that stock).
+ const most=(l:Item)=>{const can=sendable(w,l.productId,loc);return can==null?l.qty:Math.min(l.qty,can)};
+ const tooMany=(l:Item)=>{const n=Number(l.send)||0,can=sendable(w,l.productId,loc);
+  return n>l.qty?`${r.franchise} asked for ${count(l.qty)}`:can!=null&&n>can?`Only ${count(can)} here`:''};
+ const over=lines.find(tooMany);
+ const uncounted=lines.filter(l=>sendable(w,l.productId,loc)==null);
+ const problem=!loc?'Choose where the stock goes out from'
   :lines.some(l=>Number(l.send)<0||!Number.isInteger(Number(l.send)||0))?'Quantities must be whole numbers'
+  :over?`${over.name}: ${tooMany(over)}. ${most(over)?'Send '+count(most(over))+' or fewer.':'Send 0, or choose another location.'}`
+  :!lines.some(l=>Number(l.send)>0)?'Enter how many to send'
   :lines.some(l=>Number(l.send)>0&&!(Number(l.rate)>0))?'Enter the rate for each product you send'
-  :over?'Only '+sendable(w,over.productId,loc)+' '+over.unit+' of '+over.name+' available at this location':!d.courier.trim()?'Enter the courier or transport name':'';
+  :!d.courier.trim()?'Enter the courier or transport name':'';
  async function dispatch(){
   setBusy(true);setError('');
   const res=await command('stockRequestDispatch',{id:r.id,warehouseId:loc,courier:d.courier.trim(),tracking:d.tracking.trim(),charges:paise(d.charges),
@@ -318,7 +329,7 @@ function RequestDialog({ctx,id}:any){
  const open=r.status==='Requested';
  const head=<div className="iv-fields pu-figures">{[['Franchise',r.franchise],['Asked by',r.requestedBy+' · '+dateLabel(r.date)],['Needed by',r.neededBy?dateLabel(r.neededBy):'Not given'],['Status',tag(requestLabel(r.status))]].map(([k,v]:any)=><div key={k}>{k}<strong>{v}</strong></div>)}</div>;
  return <Modal wide title={'Stock request '+r.number} Icon={Send} desc={r.franchise+' · '+r.lines.length+' products'} onClose={close}
-  actions={open?<><Btn icon={Ban} onClick={()=>setAsk(true)}>Decline</Btn><Btn icon={X} onClick={close}>Close</Btn>
+  actions={open?<>{problem&&<span className={'fr-picked'+(over?' fr-neg':'')} role={over?'alert':undefined}>{problem}</span>}<Btn icon={Ban} onClick={()=>setAsk(true)}>Decline</Btn><Btn icon={X} onClick={close}>Close</Btn>
    <Btn primary icon={Truck} disabled={!!problem||busy} title={problem} onClick={dispatch}>{busy?'Sending…':'Bill and send · '+money(total)}</Btn></>
    :<>{r.dispatch?.invoiceId&&<Btn icon={ReceiptText} onClick={()=>{close();navigate('pos/billing','invoice='+r.dispatch.invoiceId)}}>Open bill {r.dispatch.invoiceNumber}</Btn>}<Btn primary icon={Check} onClick={close}>Done</Btn></>}>
   {error&&<div className="iv-error" role="alert"><AlertTriangle/>{error}</div>}
@@ -331,7 +342,8 @@ function RequestDialog({ctx,id}:any){
     {lines.map((l,i)=>{const can=sendable(w,l.productId,loc);const row=(k:string,v:string)=>setLines(lines.map((x,j)=>j===i?{...x,[k]:v}:x));
      return <div key={l.productId}><span><b>{l.name}</b><small>{l.unit}</small></span><span>{count(l.qty)}</span>
       <span className={can!=null&&can<l.qty?'cu-due':''}>{can==null?'Not counted':count(can)}</span>
-      <span><input type="number" min="0" step="1" inputMode="numeric" aria-label={'Send '+l.name} value={l.send} onChange={e=>row('send',e.target.value)}/></span>
+      <span><input type="number" min="0" max={most(l)} step="1" inputMode="numeric" aria-label={'Send '+l.name} value={l.send} aria-invalid={!!tooMany(l)} onChange={e=>row('send',e.target.value)}/>
+       {tooMany(l)&&<small className="fr-neg fr-over">{tooMany(l)}</small>}</span>
       <span><input type="number" min="0" step="0.01" inputMode="decimal" aria-label={'Rate for '+l.name} value={l.rate} onChange={e=>row('rate',e.target.value)}/></span>
       <strong>{money((Number(l.send)||0)*paise(l.rate))}</strong></div>})}</div>
    <div className="fin-grid">
@@ -340,6 +352,7 @@ function RequestDialog({ctx,id}:any){
     <label>Tracking / LR number<input value={d.tracking} maxLength={60} placeholder="Optional" onChange={e=>setD({...d,tracking:e.target.value})}/></label>
     <label>Courier charges (₹, added to the bill)<input type="number" min="0" step="0.01" inputMode="decimal" value={d.charges} placeholder="0" onChange={e=>setD({...d,charges:e.target.value})}/></label>
    </div>
+   {uncounted.length>0&&<div className="iv-note pl-warn"><AlertTriangle/><span>{locations.find((x:Item)=>x.id===loc)?.name||'This location'} does not count stock for {uncounted.length===1?uncounted[0].name:uncounted.length+' of these products'}, so what is there cannot be checked. Add that stock in Inventory → Stock Overview to have it checked.</span></div>}
    <div className="iv-note"><Info/><span>Rates start from the {rule==='cost'?'purchase cost':rule==='selling'?'selling price':'franchise rate'} (Franchise Settings). Sending makes a credit bill to {r.franchise}, takes the stock out of {locations.find((x:Item)=>x.id===loc)?.name||'the location'} and adds it to {r.franchise}'s stock.</span></div>
   </>:<>
    {r.dispatch&&<div className="iv-fields pu-figures">{[['Sent by',r.dispatch.courier],['Tracking / LR',r.dispatch.tracking||'—'],['Sent',when(r.dispatch.at)+' · '+r.dispatch.by],['Bill',r.dispatch.invoiceNumber+' · '+money(r.dispatch.amount)]].map(([k,v]:any)=><div key={k}>{k}<strong>{v}</strong></div>)}</div>}

@@ -120,6 +120,15 @@ test('Stock request: the franchise only asks; Head Office bills it, sends it by 
   for(const action of ['stockRequestDispatch','stockRequestDecline','stockRequestReceive','stockRequestCancel'])
    assert.notEqual((await s.command(fo,action,{id:r.id})).status,200,action);
 
+  // Head Office's app is told what is waiting, to sound the alert; a franchise cannot ask.
+  const waitingNow=(await s.call('/api/franchises/waiting',{cookie:hq.cookie})).json.items;
+  assert.equal(waitingNow.length,1);assert.equal(waitingNow[0].number,'SR-1001');assert.equal(waitingNow[0].franchise,'Velachery');assert.equal(waitingNow[0].units,80);
+  assert.equal((await s.call('/api/franchises/waiting',{cookie:fo.cookie})).status,403);
+
+  // Never more than was asked for.
+  const greedy=await s.command(hq,'stockRequestDispatch',{id:r.id,warehouseId:s.warehouseId,courier:'ST Courier',lines:[{productId:'RASFVIVS',qty:21,rate:6000}]});
+  assert.equal(greedy.status,400);assert.match(greedy.json.error,/Velachery asked for 20 Box of WHITE EGG 6Pcs Box/);
+
   // Head Office sends 18 boxes and 60 eggs at the franchise rates, with ₹200 courier charges.
   const before=new Business(s.store).stock('7ZANUY46',s.warehouseId).onHand;
   const sent=await s.command(hq,'stockRequestDispatch',{id:r.id,warehouseId:s.warehouseId,courier:'ST Courier',tracking:'LR 4521',charges:20000,
@@ -131,6 +140,7 @@ test('Stock request: the franchise only asks; Head Office bills it, sends it by 
   assert.equal(new Business(s.store).stock('7ZANUY46',s.warehouseId).onHand,before-18*6-60,'Head Office stock left');
   assert.equal(new Business(s.store).exposure(f.customerId),billed,'the franchise owes it to Head Office');
   assert.equal((await s.command(hq,'stockRequestDispatch',{id:r.id,warehouseId:s.warehouseId,courier:'X',lines:[]})).status,400,'sent only once');
+  assert.equal((await s.call('/api/franchises/waiting',{cookie:hq.cookie})).json.items.length,0,'nothing waiting once sent');
 
   // It is in the franchise's stock at once, boxes as loose eggs, costed at the bill with the courier charges spread over it.
   assert.equal(fb.stock('7ZANUY46').onHand,18*6+60);
