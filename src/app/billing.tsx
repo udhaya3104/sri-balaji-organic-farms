@@ -5,6 +5,7 @@ import {PosSearch} from './pos-search';
 import {customerCode,invoiceLines} from './pos-model';
 import {bills,filterBills,matchesStatus,noFilters,periods,readFilters,sortBills,sorts,statuses,summary,
   type Bill,type BillFilters} from './billing-model';
+import {PAY_METHODS} from './pay-filter';
 import {useSavedView} from './views';
 import {dateLabel,rupees,type RecordData} from './types';
 import type {Props} from './pages';
@@ -46,7 +47,7 @@ export function Billing({w,params,form,inspect,navigate}:Props){
     const fromUrl=Object.fromEntries(Object.keys(noFilters).filter(k=>params.has(urlKey(k))).map(k=>[k,params.get(urlKey(k))]));
     return readFilters(Object.keys(fromUrl).length?fromUrl:w.user?.views?.billing);
   });
-  const extra=[f.customer,f.product,f.method,f.by,f.min||f.max].filter(Boolean).length;
+  const extra=[f.customer,f.product,f.by,f.min||f.max].filter(Boolean).length;
   const [more,showMore]=useState(extra>0);
   const [selection,select]=useState<string|null>(null),[opened,showBill]=useState(false),[page,setPage]=useState(0);
   useSavedView('billing',f);
@@ -74,7 +75,6 @@ export function Billing({w,params,form,inspect,navigate}:Props){
   ] as const;
   const customers=[...new Map(all.map(b=>[b.customerId,b.customerName])).entries()].sort((a,b)=>a[1].localeCompare(b[1]));
   const products=[...new Set(all.flatMap(b=>b.products))].sort();
-  const methods=[...new Set(all.flatMap(b=>b.methods))].sort();
   const billers=[...new Map(all.filter(b=>b.byId).map(b=>[b.byId,b.by])).entries()].sort((a,b)=>a[1].localeCompare(b[1]));
   const amount=(v:string)=>v?rupees(Math.round(Number(v)*100)):'any';
   const chips:[string,Partial<BillFilters>][]=[
@@ -82,7 +82,7 @@ export function Billing({w,params,form,inspect,navigate}:Props){
     ...(f.period==='custom'?[[(f.from?dateLabel(f.from):'Start')+' – '+(f.to?dateLabel(f.to):'today'),{period:'all',from:'',to:''}]]:f.period!=='all'?[[period,{period:'all'}]]:[]),
     ...(f.customer?[['Customer: '+(customers.find(([id])=>id===f.customer)?.[1]||'Unknown'),{customer:''}]]:[]),
     ...(f.product?[['Product: '+f.product,{product:''}]]:[]),
-    ...(f.method?[['Payment: '+f.method,{method:''}]]:[]),
+    ...(f.method?[[f.method==='Not paid'?'Not paid yet':'Paid by '+f.method,{method:''}]]:[]),
     ...(f.by?[['Billed by: '+(billers.find(([id])=>id===f.by)?.[1]||'Unknown'),{by:''}]]:[]),
     ...(f.min||f.max?[['Amount: '+amount(f.min)+' – '+amount(f.max),{min:'',max:''}]]:[]),
     ...(f.sort!=='newest'?[[sorts.find(([v])=>v===f.sort)?.[1]||'',{sort:'newest'}]]:[])
@@ -152,6 +152,8 @@ export function Billing({w,params,form,inspect,navigate}:Props){
           <PosSearch placeholder="Search bill, order, customer, phone or product" value={f.q} change={q=>update({q})}/>
           <label className="bill-select"><CalendarDays size={17}/><select aria-label="Date" value={f.period} onChange={e=>update({period:e.target.value})}>
             {periods.map(([v,text])=><option key={v} value={v}>{text}</option>)}</select></label>
+          <label className="bill-select"><Wallet size={17}/><select aria-label="Paid by" value={f.method} onChange={e=>update({method:e.target.value})}>
+            <option value="">Any payment method</option>{PAY_METHODS.map(m=><option key={m} value={m}>Paid by {m}</option>)}<option value="Not paid">Not paid yet</option></select></label>
           <label className="bill-select"><ArrowDownUp size={17}/><select aria-label="Sort" value={f.sort} onChange={e=>update({sort:e.target.value})}>
             {sorts.map(([v,text])=><option key={v} value={v}>{text}</option>)}</select></label>
           <button className={'pos-outline'+(more?' active':'')} aria-expanded={more} onClick={()=>showMore(!more)}><SlidersHorizontal size={17}/>More filters{extra?' ('+extra+')':''}</button>
@@ -166,8 +168,6 @@ export function Billing({w,params,form,inspect,navigate}:Props){
             {customers.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
           <label>Product<select value={f.product} onChange={e=>update({product:e.target.value})}><option value="">All products</option>
             {products.map(p=><option key={p}>{p}</option>)}</select></label>
-          <label>Payment<select value={f.method} onChange={e=>update({method:e.target.value})}><option value="">Any payment</option>
-            {methods.map(m=><option key={m}>{m}</option>)}<option>Not paid</option></select></label>
           <label>Billed by<select value={f.by} onChange={e=>update({by:e.target.value})}><option value="">Anyone</option>
             {billers.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
           <label>Amount (₹)<span className="bill-amount">

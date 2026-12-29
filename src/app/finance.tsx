@@ -2,14 +2,15 @@
 // Payables (supplier bills) live in the Purchases workspace. Links: ?new=payment|expense, ?customer=<id>.
 import React,{useState,useEffect,useMemo} from 'react';
 import {Wallet,HandCoins,ReceiptText,Landmark,Banknote,Smartphone,TrendingUp,AlertTriangle,Info,Plus,X,Check,Phone,MessageCircle,
- PiggyBank,ArrowRight,Undo2,Pencil,Ban,Search,SlidersHorizontal,Repeat2,Scale,Users,Trash2,CalendarDays} from 'lucide-react';
+ PiggyBank,ArrowRight,Undo2,Pencil,Ban,Search,SlidersHorizontal,Repeat2,Scale,Users,Trash2,CalendarDays,Tags} from 'lucide-react';
 import {type Props} from './pages';
 import {dateLabel,count} from './types';
 import {Grid} from './inventory';
 import {Btn,Modal,Selector,Tabs,Hero,money,tag,usePersist,ExportMenu,gridCols,Head,Empty,Ask} from './kit';
 import {waNumber} from './customer-model';
-import {METHODS,EXPENSE_CATEGORIES,CASH_KINDS,PERIODS,AGES,periodRange,within,paymentRows,expenseRows,billRows,dayBook,totals,cashBook,
- receivableRows,supplierPayments,clock,methodOf} from './finance-model';
+import {METHODS,CASH_KINDS,PERIODS,AGES,periodRange,within,paymentRows,expenseRows,billRows,dayBook,totals,cashBook,
+ receivableRows,supplierPayments,clock,methodOf,expenseCategories,subcategoriesOf,isVehicleCost} from './finance-model';
+import {ExpenseMaster} from './expense-master';
 import './finance.css';
 
 type Item=Record<string,any>;
@@ -32,7 +33,7 @@ export function Finance(p:Props){
  },[item.path,query]);// eslint-disable-line react-hooks/exhaustive-deps
  const close=()=>setDialog(null);
  const ctx={...p,perms,open:setDialog,close};
- const View=({'finance/income':Income,'finance/expenses':Expenses,'finance/petty-cash':PettyCash,'finance/receivables':Receivables} as Record<string,any>)[item.path]||Overview;
+ const View=({'finance/income':Income,'finance/expenses':Expenses,'masters/expenses':ExpenseMaster,'finance/petty-cash':PettyCash,'finance/receivables':Receivables} as Record<string,any>)[item.path]||Overview;
  return <div className="iv pu cu fin">
   <View {...ctx}/>
   {dialog&&<Dialogs ctx={ctx} d={dialog}/>}
@@ -43,7 +44,7 @@ function Dialogs({ctx,d}:any){
  const {w,command,close,open}=ctx;
  if(d.type==='receive')return <ReceivePayment w={w} command={command} customerId={d.customerId} invoiceId={d.invoiceId} onClose={d.back?()=>open(d.back):close}/>;
  if(d.type==='payment')return <PaymentView ctx={ctx} pay={d.pay}/>;
- if(d.type==='expenses')return <AddExpenses w={w} command={command} onClose={close}/>;
+ if(d.type==='expenses')return <AddExpenses w={w} command={command} onClose={close} navigate={ctx.navigate}/>;
  if(d.type==='expense')return <EditExpense ctx={ctx} e={d.expense}/>;
  if(d.type==='day')return <DayView ctx={ctx} day={d.day}/>;
  if(d.type==='move')return <MoveCash w={w} command={command} kind={d.kind} onClose={close}/>;
@@ -294,26 +295,28 @@ export function ReceivePayment({w,command,customerId='',invoiceId='',onClose,onS
 }
 
 // ── Expenses ────────────────────────────────────────────────────────────────
-function categories(w:Item){return [...new Set([...EXPENSE_CATEGORIES.filter(c=>c!=='Other'),...expenseRows(w).map((e:Item)=>e.category)]),'Other']}
+function categories(w:Item,used=true){return [...new Set([...expenseCategories(w).map(c=>c.name),...(used?expenseRows(w).map((e:Item)=>e.category):[])].filter(c=>c!=='Other')),'Other']}
 function Expenses(ctx:any){
  const {w,open,perms}=ctx;
- const blank={q:'',period:'This month',from:'',to:'',category:'',method:'',tab:'Posted'};
+ const blank={q:'',period:'This month',from:'',to:'',category:'',sub:'',method:'',tab:'Posted'};
  const [f,set]=usePersist('fin-expenses-'+w.user.id,blank);
  const r=periodRange(f.period,w.today,f);
- const all=expenseRows(w).filter((e:Item)=>within(e.date,r)&&match(f.q,e.category,e.payee,e.notes)&&(!f.method||methodOf(e.method)===f.method));
+ const all=expenseRows(w).filter((e:Item)=>within(e.date,r)&&match(f.q,e.category,e.subcategory,e.payee,e.notes)&&(!f.method||methodOf(e.method)===f.method));
  const posted=all.filter((e:Item)=>e.status!=='Void');
- const inCategory=(e:Item)=>!f.category||e.category===f.category;
+ const inCategory=(e:Item)=>(!f.category||e.category===f.category)&&(!f.sub||e.subcategory===f.sub);
+ const subs=f.category?[...new Set([...subcategoriesOf(w,f.category),...all.filter((e:Item)=>e.category===f.category&&e.subcategory).map((e:Item)=>e.subcategory)])]:[];
  const shown=all.filter((e:Item)=>inCategory(e)&&(f.tab==='Voided'?e.status==='Void':e.status!=='Void'));
  const byCategory=[...posted.reduce((m:Map<string,number>,e:Item)=>m.set(e.category,(m.get(e.category)||0)+e.amount),new Map<string,number>())].sort((a,b)=>b[1]-a[1]);
  const spent=sum(posted,e=>e.amount),cashSpent=sum(posted.filter((e:Item)=>e.method==='Cash'),e=>e.amount);
  const cols=[
-  ['date','Date',(e:Item)=>dateLabel(e.date)],['category','Category',(e:Item)=><b>{e.category}</b>],['payee','Paid to'],
+  ['date','Date',(e:Item)=>dateLabel(e.date)],['category','Category',(e:Item)=><span><b>{e.category}</b>{e.subcategory&&<small className="cu-sub">{e.subcategory}</small>}</span>],['payee','Paid to'],
   ['amount','Amount',(e:Item)=><strong className={e.status==='Void'?'fin-struck':''}>{money(e.amount)}</strong>],['method','Paid by'],
   ['notes','Note'],['by','Added by'],['status','Status',(e:Item)=>e.status==='Void'?tag('Void'):tag('Posted')],
  ];
- const exportCols=[['date','Date'],['category','Category'],['payee','Paid to'],['amount','Amount','','money'],['method','Paid by'],['notes','Note'],['by','Added by'],['status','Status']];
+ const exportCols=[['date','Date'],['category','Category'],['subcategory','Sub-category'],['payee','Paid to'],['amount','Amount','','money'],['method','Paid by'],['notes','Note'],['by','Added by'],['status','Status']];
  return <>
   <Head title="Expenses">
+   <Btn icon={Tags} onClick={()=>ctx.navigate('masters/expenses')}>Categories</Btn>
    {perms.expenses&&<Btn primary icon={Plus} onClick={()=>open({type:'expenses'})}>Add expenses</Btn>}
    <ExportMenu title="Expenses" cols={exportCols} rows={shown}/>
   </Head>
@@ -322,11 +325,12 @@ function Expenses(ctx:any){
    ['Paid by UPI / bank',money(spent-cashSpent),Smartphone,''],['Biggest',byCategory[0]?money(byCategory[0][1]):'—',TrendingUp,byCategory[0]?.[0]||'No expenses yet']]}/>
   <FilterBar f={f} set={set} blank={blank} placeholder="Search category, paid to or note">
    <PeriodPicker w={w} f={f} set={set}/>
-   <Selector title="Category" options={categories(w)} blank="All categories" value={f.category} onChange={(e:any)=>set({...f,category:e.target.value})}/>
+   <Selector title="Category" options={categories(w)} blank="All categories" value={f.category} onChange={(e:any)=>set({...f,category:e.target.value,sub:''})}/>
+   {subs.length>0&&<Selector title="Sub-category" options={subs} blank={'All '+f.category} value={f.sub||''} onChange={(e:any)=>set({...f,sub:e.target.value})}/>}
    <Selector title="Paid by" options={[...METHODS,'Other']} blank="Any" value={f.method} onChange={(e:any)=>set({...f,method:e.target.value})}/>
   </FilterBar>
   {byCategory.length>0&&<section className="iv-box fin-bars"><h2>Where the money went</h2>
-   {byCategory.slice(0,8).map(([k,v])=><button key={k} aria-pressed={f.category===k} onClick={()=>set({...f,category:f.category===k?'':k})}>
+   {byCategory.slice(0,8).map(([k,v])=><button key={k} aria-pressed={f.category===k} onClick={()=>set({...f,category:f.category===k?'':k,sub:''})}>
     <span>{k}</span><i style={{width:Math.max(4,Math.round(v/byCategory[0][1]*100))+'%'}}/><b>{money(v)}</b><small>{Math.round(v/spent*100)}%</small></button>)}</section>}
   <Tabs choices={['Posted','Voided'].map(t=>t+' ('+all.filter((e:Item)=>inCategory(e)&&(t==='Voided')===(e.status==='Void')).length+')')}
    current={['Posted','Voided'].map(t=>t+' ('+all.filter((e:Item)=>inCategory(e)&&(t==='Voided')===(e.status==='Void')).length+')').find(t=>t.startsWith(f.tab+' ('))}
@@ -337,17 +341,17 @@ function Expenses(ctx:any){
  </>;
 }
 
-const emptyRow=()=>({key:Math.random().toString(36).slice(2),category:'',other:'',amount:'',method:'Cash',payee:'',notes:''});
-function AddExpenses({w,command,onClose}:any){
+const emptyRow=()=>({key:Math.random().toString(36).slice(2),category:'',other:'',subcategory:'',amount:'',method:'Cash',payee:'',notes:''});
+function AddExpenses({w,command,onClose,navigate}:any){
  const [date,setDate]=useState(w.today),[rows,setRows]=useState(()=>[emptyRow(),emptyRow(),emptyRow()]);
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[saved,setSaved]=useState(0);
- const list=categories(w);
+ const list=categories(w,false);
  const filled=rows.filter(r=>toPaise(r.amount)>0);
  const name=(r:Item)=>r.category==='Other'?r.other.trim():r.category;
  const problem=!filled.length?'Enter at least one amount':filled.some(r=>!name(r))?'Choose a category for each amount':date>w.today?'The date cannot be in the future':'';
  const edit=(i:number,patch:Item)=>setRows(rows.map((r,j)=>j===i?{...r,...patch}:r));
  async function save(){
-  const r=await run(command,'expense',{date,rows:filled.map(r=>({category:name(r),amount:toPaise(r.amount),method:r.method,payee:r.payee,notes:r.notes}))},setBusy,setError);
+  const r=await run(command,'expense',{date,rows:filled.map(r=>({category:name(r),subcategory:r.category==='Other'?'':r.subcategory,amount:toPaise(r.amount),method:r.method,payee:r.payee,notes:r.notes}))},setBusy,setError);
   if(r){setSaved(filled.length);setRows([emptyRow(),emptyRow(),emptyRow()])}
  }
  return <Modal wide title="Add expenses" Icon={Wallet} desc="Type the amounts; empty rows are skipped" onClose={onClose}
@@ -358,10 +362,11 @@ function AddExpenses({w,command,onClose}:any){
    {saved>0&&<div className="iv-note fin-ok"><Check/><span>{saved} expense{saved===1?'':'s'} saved. Add more below or close.</span></div>}
    <label className="fin-date">Date<input type="date" value={date} max={w.today} onChange={e=>setDate(e.target.value)}/></label>
    <div className="fin-sheet" role="table" aria-label="Expenses">
-    <div role="row" className="fin-sheet-head"><span>Category</span><span>Amount (₹)</span><span>Paid by</span><span>Paid to (optional)</span><span>Note (optional)</span><span/></div>
+    <div role="row" className="fin-sheet-head"><span>Category</span><span>Sub-category</span><span>Amount (₹)</span><span>Paid by</span><span>Paid to (optional)</span><span>Note (optional)</span><span/></div>
     {rows.map((r,i)=><div role="row" key={r.key}>
-     <span className="fin-cat"><select aria-label={'Category, row '+(i+1)} value={r.category} onChange={e=>edit(i,{category:e.target.value})}><option value="">Choose…</option>{list.map(c=><option key={c}>{c}</option>)}</select>
+     <span className="fin-cat"><select aria-label={'Category, row '+(i+1)} value={r.category} onChange={e=>edit(i,{category:e.target.value,subcategory:''})}><option value="">Choose…</option>{list.map(c=><option key={c}>{c}</option>)}</select>
       {r.category==='Other'&&<input aria-label={'Category name, row '+(i+1)} placeholder="What for?" value={r.other} maxLength={60} onChange={e=>edit(i,{other:e.target.value})}/>}</span>
+     <SubPick w={w} category={r.category} value={r.subcategory} label={'Sub-category, row '+(i+1)} change={v=>edit(i,{subcategory:v})}/>
      <input aria-label={'Amount, row '+(i+1)} inputMode="decimal" placeholder="₹ Amount" value={r.amount} onChange={e=>edit(i,{amount:e.target.value.replace(/[^\d.]/g,'')})}/>
      <select aria-label={'Paid by, row '+(i+1)} value={r.method} onChange={e=>edit(i,{method:e.target.value})}>{METHODS.map(m=><option key={m}>{m}</option>)}</select>
      <input aria-label={'Paid to, row '+(i+1)} placeholder="Paid to" value={r.payee} maxLength={100} onChange={e=>edit(i,{payee:e.target.value})}/>
@@ -369,22 +374,31 @@ function AddExpenses({w,command,onClose}:any){
      <button type="button" aria-label={'Remove row '+(i+1)} disabled={rows.length===1} onClick={()=>setRows(rows.filter((_,j)=>j!==i))}><Trash2/></button>
     </div>)}
    </div>
-   <Btn icon={Plus} disabled={rows.length>=30} onClick={()=>setRows([...rows,emptyRow()])}>Add row</Btn>
+   <div className="fin-sheet-foot"><Btn icon={Plus} disabled={rows.length>=30} onClick={()=>setRows([...rows,emptyRow()])}>Add row</Btn>
+    {navigate&&<button type="button" className="fin-link" onClick={()=>{onClose();navigate('masters/expenses')}}><Tags size={15}/> Add or change categories</button>}</div>
   </div>
  </Modal>;
+}
+
+/** Sub-category of one expense: the ones under its category, or nothing to choose. */
+function SubPick({w,category,value,label,change}:{w:Item;category:string;value:string;label:string;change:(v:string)=>void}){
+ const subs=category&&category!=='Other'?subcategoriesOf(w,category):[];
+ const list=value&&!subs.includes(value)?[value,...subs]:subs;
+ if(!list.length)return <select aria-label={label} disabled value=""><option value="">{category&&category!=='Other'?'None for this category':'—'}</option></select>;
+ return <select aria-label={label} value={value} onChange={e=>change(e.target.value)}><option value="">{isVehicleCost(category)?'Which vehicle?':'Choose…'}</option>{list.map(x=><option key={x}>{x}</option>)}</select>;
 }
 
 function EditExpense({ctx,e}:any){
  const {w,command,close,perms}=ctx;
  const known=categories(w).includes(e.category);
- const [f,set]=useState({category:known?e.category:'Other',other:known?'':e.category,amount:rupeesText(e.amount),method:METHODS.includes(e.method)?e.method:'Cash',payee:e.payee||'',notes:e.notes||'',date:e.date});
+ const [f,set]=useState({category:known?e.category:'Other',other:known?'':e.category,subcategory:e.subcategory||'',amount:rupeesText(e.amount),method:METHODS.includes(e.method)?e.method:'Cash',payee:e.payee||'',notes:e.notes||'',date:e.date});
  const [ask,setAsk]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const voided=e.status==='Void',edit=perms.expenses&&!voided;
  const category=f.category==='Other'?f.other.trim():f.category;
  const problem=!category?'Choose a category':toPaise(f.amount)<=0?'Enter the amount':'';
- async function save(){if(await run(command,'editExpense',{id:e.id,category,amount:toPaise(f.amount),method:f.method,payee:f.payee,notes:f.notes,date:f.date},setBusy,setError))close()}
+ async function save(){if(await run(command,'editExpense',{id:e.id,category,subcategory:f.category==='Other'?'':f.subcategory,amount:toPaise(f.amount),method:f.method,payee:f.payee,notes:f.notes,date:f.date},setBusy,setError))close()}
  async function cancel(reason:string){if(await run(command,'voidExpense',{id:e.id,reason},setBusy,setError))close()}
- return <Modal title={e.category+' · '+money(e.amount)} Icon={Wallet} desc={<span className="pu-sub">{tag(voided?'Void':'Posted')} {dateLabel(e.date)} · added by {e.by||'—'}</span>} onClose={close}
+ return <Modal title={e.category+(e.subcategory?' · '+e.subcategory:'')+' · '+money(e.amount)} Icon={Wallet} desc={<span className="pu-sub">{tag(voided?'Void':'Posted')} {dateLabel(e.date)} · added by {e.by||'—'}</span>} onClose={close}
   actions={<>{edit&&<Btn icon={Ban} onClick={()=>setAsk(true)}>Void</Btn>}<Btn icon={X} onClick={close}>Close</Btn>
    {edit&&<Btn primary icon={Check} disabled={!!problem||busy} title={problem} onClick={save}>{busy?'Saving…':'Save changes'}</Btn>}</>}>
   <div className="fin-form">
@@ -392,8 +406,9 @@ function EditExpense({ctx,e}:any){
    {ask&&<Ask label="Void this expense? It stays in the list as voided and leaves the totals." busy={busy} onCancel={()=>setAsk(false)} confirm={cancel}/>}
    {voided&&<div className="iv-note"><Ban/><span>Voided{e.voidedAt?' on '+dateLabel(String(e.voidedAt).slice(0,10)):''}: {e.voidReason}</span></div>}
    <fieldset disabled={!edit} className="fin-grid">
-    <label>Category<select value={f.category} onChange={x=>set({...f,category:x.target.value})}>{categories(w).map(c=><option key={c}>{c}</option>)}</select></label>
+    <label>Category<select value={f.category} onChange={x=>set({...f,category:x.target.value,subcategory:''})}>{categories(w).map(c=><option key={c}>{c}</option>)}</select></label>
     {f.category==='Other'&&<label>What for?<input value={f.other} maxLength={60} onChange={x=>set({...f,other:x.target.value})}/></label>}
+    {f.category!=='Other'&&<label>Sub-category<SubPick w={w} category={f.category} value={f.subcategory} label="Sub-category" change={v=>set({...f,subcategory:v})}/></label>}
     <label>Amount (₹)<input inputMode="decimal" value={f.amount} onChange={x=>set({...f,amount:x.target.value.replace(/[^\d.]/g,'')})}/></label>
     <label>Date<input type="date" value={f.date} max={w.today} onChange={x=>set({...f,date:x.target.value})}/></label>
     <label>Paid by<select value={f.method} onChange={x=>set({...f,method:x.target.value})}>{METHODS.map(m=><option key={m}>{m}</option>)}</select></label>

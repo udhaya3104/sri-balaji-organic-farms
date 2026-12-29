@@ -42,10 +42,30 @@ Orders billed with *Deliver to customer* appear under **POS → Deliveries**:
 | Step | What happens |
 |---|---|
 | To dispatch | Waiting to leave. Late ones (delivery date passed) are marked. |
-| Dispatch | Date and time (now by default), vehicle number (required) and driver name. Stock leaves the store at this point when it is tracked. |
+| Dispatch | Pick one of your vehicles and its number, driver and driver mobile fill in (all can still be changed), or type them. Vehicle number, driver name and a 10-digit driver mobile are required. Date and time are now by default. Stock leaves the store at this point when it is tracked. |
 | Delivered | Tick with the time and an optional note. If money is still due, the popup offers Record payment. |
 
-Each row shows the customer with call and WhatsApp, the address and date, the items, the amount and what is still to collect, and the three steps with their times and vehicle.
+Each row shows the customer with call and WhatsApp, the address and date, the items, the amount and what is still to collect, and the three steps with their times, vehicle, driver and driver mobile.
+
+- **Vehicles** (top of the page): enter each vehicle once with its usual driver and mobile. Opening a vehicle shows its trips and the expenses booked under its number (Finance → Expenses, sub-category = the vehicle) with this month's figures. A removed vehicle stays on old trips.
+- Filters: **Paid or not** (Paid, Part paid, Not paid) and **Paid by** (Cash, UPI, Bank, Other), together with search and the step tabs.
+
+## Payment filters everywhere
+
+| Screen | Paid or not | Paid by |
+|---|---|---|
+| POS → Billing | Status tabs: Unpaid, Partial, Paid, Overdue | **Paid by** next to the date (or *Not paid yet*) |
+| POS → Deliveries | Paid or not | Paid by |
+| Customers → Customer History | Bill paid? (orders) | Paid by (payments) |
+| Finance → Income / Expenses | — | Method tabs / Paid by |
+| Purchases → Supplier Payments | (Supplier Bills has Unpaid / Paid tabs) | Paid by |
+| Team → a person's bills | Paid (… or On credit) | Paid (Cash, UPI, Bank, Other) |
+
+## Products
+
+- Each pack is its own tile on Orders (1 egg, 6 eggs, 30 eggs…). The category chips count products: **Eggs** shows every egg pack, **Egg Trays** only the trays.
+- Product Masters and POS → Products: tick products (or **Select all in a category**) to **Edit selected** (category, sub-category, status, prices, GST, reorder level) or **Delete**.
+- Delete moves products to **Trash** for 60 days; **Trash** lists them with **Restore**. A product with stock on hand, on an open order or purchase order, or that another pack takes its stock from, cannot be deleted (the popup offers to delete only the ones without stock). After 60 days unused products are removed for good; ones on old bills stay hidden.
 
 ## Stock
 

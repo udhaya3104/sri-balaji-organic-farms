@@ -101,11 +101,14 @@ test('A delivery order goes To dispatch, Dispatched with time and vehicle, then 
  assert.equal(s.get('customers','client-6').address,'12 Market Road');
  assert.throws(()=>cmd('deliverOrder',{id:o.id}),/Dispatch this order/);
  assert.throws(()=>cmd('dispatchOrder',{id:o.id}),/Vehicle number/);
- assert.throws(()=>cmd('dispatchOrder',{id:o.id,vehicle:'TN01',at:'2999-01-01T10:00'}),/future/);
- const sent=cmd('dispatchOrder',{id:o.id,vehicle:'tn 01  ab 1234',driver:'Ravi'});
+ assert.throws(()=>cmd('dispatchOrder',{id:o.id,vehicle:'TN01',driver:'Ravi',driverPhone:'9876543210',at:'2999-01-01T10:00'}),/future/);
+ assert.throws(()=>cmd('dispatchOrder',{id:o.id,vehicle:'TN01',driver:'Ravi'}),/driver mobile/);
+ assert.throws(()=>cmd('dispatchOrder',{id:o.id,vehicle:'TN01',driver:'Ravi',driverPhone:'12345'}),/10 digits/);
+ const sent=cmd('dispatchOrder',{id:o.id,vehicle:'tn 01  ab 1234',driver:'Ravi',driverPhone:'+91 98765 43210'});
  assert.equal(sent.status,'Dispatched');
  assert.equal(sent.delivery.vehicle,'TN 01 AB 1234');
  assert.equal(sent.delivery.driver,'Ravi');
+ assert.equal(sent.delivery.driverPhone,'9876543210');
  assert.throws(()=>cmd('dispatchOrder',{id:o.id,vehicle:'TN01'}),/confirmed order/);
  const done=cmd('deliverOrder',{id:o.id});
  assert.equal(done.status,'Delivered');
@@ -122,7 +125,7 @@ test('Once opening stock is posted, sales are checked, held and taken from stock
  const o=sale({deliver:true,address:'Shop',items:[egg(10)]});
  assert.deepEqual(b.stock('7ZANUY46',branch),{onHand:50,reserved:10,available:40});
  assert.throws(()=>sale({items:[egg(41)]}),/Insufficient available stock/);
- cmd('dispatchOrder',{id:o.id,vehicle:'TN 02'});
+ cmd('dispatchOrder',{id:o.id,vehicle:'TN 02',driver:'Ravi',driverPhone:'9876543210'});
  assert.deepEqual(b.stock('7ZANUY46',branch),{onHand:40,reserved:0,available:40});
  sale({items:[egg(5)]});
  assert.deepEqual(b.stock('7ZANUY46',branch),{onHand:35,reserved:0,available:35});
@@ -137,9 +140,9 @@ test('Counter staff bill and take money; dispatch belongs to delivery roles',()=
  const staff={id:'sales',role:'Sales Staff',name:'Counter'};
  const o=sale({deliver:true,address:'Shop'},staff);
  assert.equal(o.paidNow,5300);
- assert.throws(()=>cmd('dispatchOrder',{id:o.id,vehicle:'TN 03'},staff),/Access denied/);
+ assert.throws(()=>cmd('dispatchOrder',{id:o.id,vehicle:'TN 03',driver:'Ravi',driverPhone:'9876543210'},staff),/Access denied/);
  const dispatcher={id:'dispatch',role:'Dispatch Manager',name:'Dispatch'};
- assert.equal(cmd('dispatchOrder',{id:o.id,vehicle:'TN 03'},dispatcher).status,'Dispatched');
+ assert.equal(cmd('dispatchOrder',{id:o.id,vehicle:'TN 03',driver:'Ravi',driverPhone:'9876543210'},dispatcher).status,'Dispatched');
  assert.throws(()=>cmd('checkout',{customerId:'client-6',items:[],method:'Cash'},{id:'acc',role:'Accountant',name:'A'}),/Access denied/);
  s.close();
 });
@@ -154,5 +157,34 @@ test('An old draft billed through checkout is closed and points at its bill',()=
  assert.equal(old.replacedByOrderId,bill.id);
  assert.match(old.cancelReason,/Billed as SO-/);
  assert.throws(()=>sale({replacesDraft:draft.id}),/already billed/);
+ s.close();
+});
+
+test('Vehicles: entered once with the driver; dispatch picks one and keeps the driver mobile',()=>{
+ const {s,cmd,sale}=fixture();
+ assert.throws(()=>cmd('driver',{vehicle:'TN 05 AB 1234',name:'Ravi',phone:'98765'}),/10 digits/);
+ const van=cmd('driver',{vehicle:'tn 05  ab 1234',name:'Ravi',phone:'9876543210'});
+ assert.equal(van.vehicle,'TN 05 AB 1234');
+ assert.throws(()=>cmd('driver',{vehicle:'TN05AB1234',name:'Kumar',phone:'9876500000'}),/already in the list/);
+ const edited=cmd('driver',{id:van.id,vehicle:'TN 05 AB 1234',name:'Ravi Kumar',phone:'9876543211'});
+ assert.equal(edited.name,'Ravi Kumar');
+ const o=sale({deliver:true,address:'Shop'});
+ const sent=cmd('dispatchOrder',{id:o.id,vehicle:van.vehicle,driver:'Ravi Kumar',driverPhone:'9876543211',driverId:van.id});
+ assert.equal(sent.delivery.driverId,van.id);
+ assert.equal(cmd('driver',{id:van.id,active:false}).active,false);
+ assert.equal(cmd('driver',{vehicle:'TN 05 AB 1234',name:'New',phone:'9000000000'}).vehicle,'TN 05 AB 1234','a removed vehicle can be added again');
+ s.close();
+});
+
+test('Profit & loss days: sales less the stock cost of what was sold, and expenses by category; owner and accounts only',()=>{
+ const {s,b,cmd,owner,sale,open}=fixture();
+ cmd('stock',open);// 50 eggs at ₹3.60
+ sale();// 10 eggs at ₹5.30
+ cmd('expense',{category:'Diesel & fuel',subcategory:'TN 05 AB 1234',amount:20000,method:'Cash'});
+ const day=b.snapshot(owner).pnl.find((d:any)=>d.date===today());
+ assert.equal(day.sales,5300);assert.equal(day.cogs,3600);assert.equal(day.uncosted,0);
+ assert.deepEqual(day.expenses,{'Diesel & fuel':20000});
+ assert.ok(b.snapshot({id:'acc',role:'Accountant',name:'A',active:true}).pnl,'accounts see it');
+ assert.equal(b.snapshot({id:'sm',role:'Sales Manager',name:'S',active:true}).pnl,undefined,'no stock costs for sales');
  s.close();
 });

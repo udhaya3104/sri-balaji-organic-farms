@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
-import {Store,requireThat,integer,text,today,type Row} from './db.ts';
-import {inventoryUnit} from './catalogue.ts';
+import {Store,requireThat,integer,text,today,addDays,type Row} from './db.ts';
+import {inventoryUnit,saveVariant} from './catalogue.ts';
 import type {Business} from './service.ts';
 import {receivable,refreshOrder,debitNote} from './purchasing.ts';
 import {defaults,projectLots,receiptTotals,roundQty,total,value,type Item} from '../src/app/stock-model.ts';
@@ -400,3 +400,24 @@ export function finishSale(b:Business,a:Row,id:string){
  b.deriveOrder(id);
 }
 
+
+/** A purchase order saved with "Add to stock now": every line is received in full, at the order rate, in one receipt.
+ *  The receipt is an ordinary Goods Receipt (batch = PO number), so returns and reports work as before. */
+export function receiveWholeOrder(b:Business,a:Row,poId:string,opt:{invoice?:string;setup?:boolean}={}){
+ const s=b.store;
+ const po=b.get('purchases',poId);
+ requireThat(po.status==='Ordered','Only a placed order can go to stock');
+ const items=s.all('purchase_items').filter(i=>i.purchaseId===po.id&&!i.removed&&i.qty>0);
+ const lines=items.map(i=>{
+  let p=s.get('products',i.productId);
+  if(!p.baseUnit){
+   requireThat(!!opt.setup,'Set the unit for '+p.name+' in Product Masters first, or untick “Add to stock now”');
+   p=saveVariant(s,{id:p.id,name:p.name,status:p.status||'PENDING',baseUnit:i.unit,sellingUnit:i.unit,pack:1,conversion:1});
+  }
+  const dated=p.category==='Eggs'||!!p.shelfTracking;
+  return {productId:p.id,unit:p.baseUnit,qty:i.qty,received:i.qty,rejected:0,cost:i.rate,tax:i.tax||0,discount:0,itemId:i.id,batch:po.number,
+   ...(dated?{packedOn:po.date,bestBefore:addDays(po.date,Number(p.shelfDays)||21)}:{})};
+ });
+ return inventoryDoc(b,a,{kind:'Receipt',op:'receive',date:po.date,warehouseId:po.warehouseId,division:config(s).divisions[0],supplierId:po.supplierId,
+  purchaseId:po.id,invoice:String(opt.invoice||'').trim()||po.reference||po.number,charges:0,makeBill:false,lines,notes:'Added to stock with '+po.number});
+}

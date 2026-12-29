@@ -128,3 +128,41 @@ export function stockCheck(w:Item){
   low:rows.filter((s:Item)=>s.reorder!=null&&s.available<s.reorder).sort((a:Item,b:Item)=>a.available/(a.reorder||1)-b.available/(b.reorder||1)),
   items:eggs.sort((a:Item,b:Item)=>b.available-a.available)};
 }
+
+const METHOD=(m:string)=>['Cash','UPI','Bank'].includes(m)?m:'Other';
+/** Today at a glance: what today's bills came to, how much of it is paid (by method) and how much is not,
+ * money taken today for earlier bills, and orders per day for the last two weeks. */
+export function todayBoard(w:Item,today:string,days=14){
+ const bills=(w.invoices||[]).filter((i:Item)=>i.date===today);
+ const net=(i:Item)=>i.amount-(i.credit||0);
+ const billed=sum(bills,net),unpaid=sum(bills,i=>Math.max(0,i.balance||0)),paid=Math.max(0,billed-unpaid);
+ const ids=new Set(bills.map((i:Item)=>i.id)),dated=new Map<string,string>((w.invoices||[]).map((i:Item)=>[i.id,i.date]));
+ const pays=new Map<string,Item>((w.payments||[]).map((p:Item)=>[p.id,p]));
+ const by:Record<string,number>={Cash:0,UPI:0,Bank:0,Other:0};
+ let earlier=0;
+ for(const a of w.allocations||[]){
+  const p=pays.get(a.paymentId);if(!p||p.reversed)continue;
+  if(ids.has(a.invoiceId))by[METHOD(p.method)]+=a.amount||0;
+  else if(p.date===today&&(dated.get(a.invoiceId)||today)<today)earlier+=a.amount||0;
+ }
+ // Anything paid that no payment explains (an old advance, a rounding) shows as Other, so the parts add up to the bills.
+ const explained=Object.values(by).reduce((n,v)=>n+v,0);
+ if(paid>explained)by.Other+=paid-explained;
+ const orders=(w.orders||[]).filter((o:Item)=>live(o)&&o.date===today).length;
+ const series:Item[]=[];
+ for(let k=days-1;k>=0;k--){
+  const date=addDays(today,-k);
+  series.push({date,orders:(w.orders||[]).filter((o:Item)=>live(o)&&o.date===date).length,billed:sum((w.invoices||[]).filter((i:Item)=>i.date===date),net)});
+ }
+ return {billed,paid,unpaid,by,earlier,orders,
+  count:{bills:bills.length,paid:bills.filter((i:Item)=>(i.balance||0)<=0).length,part:bills.filter((i:Item)=>(i.balance||0)>0&&net(i)>(i.balance||0)).length,
+   unpaid:bills.filter((i:Item)=>(i.balance||0)>0&&net(i)<=(i.balance||0)).length},
+  collected:sum((w.payments||[]).filter((p:Item)=>!p.reversed&&p.date===today),p=>p.amount),days:series,
+  yesterday:series.at(-2)||{orders:0,billed:0}};
+}
+/** Points for the sales and collections line: the chosen period, or the last 14 days when the period is shorter than a week. */
+export function trendPoints(w:Item,r:Item){
+ const short=daysBetween(r.from,r.to)+1<7;
+ const range=short?{from:addDays(r.to,-13),to:r.to}:r;
+ return {...trend(w,range),widened:short,range};
+}

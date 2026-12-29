@@ -9,6 +9,7 @@ import {Grid} from './inventory';
 import {Btn,Modal,Selector,Tabs,Hero,money,tag,usePersist,remember,ExportMenu,gridCols,Head,Empty,Ask,Timeline} from './kit';
 import {CustomerForm} from './customer-form';
 import {SEGMENTS,FU_TABS,CATEGORIES,TASK_TITLES,customerRows,inSegment,productsBought,customerTimeline,customerStatement,followupRows,activityFeed,openTask,waNumber} from './customer-model';
+import {PAY_STATES,PAY_METHODS,payMatch} from './pay-filter';
 import {period,inRange,addDays} from './purchase-model';
 import './customers.css';
 
@@ -423,11 +424,11 @@ function Followups(ctx:any){
 const TYPES=['All','Orders','Payments','Follow-ups','Notes'];
 function HistoryPage(ctx:any){
  const {w,people,open}=ctx;
- const blank={q:'',customer:'',type:'All',period:'This month',...period('This month',w.today)};
+ const blank={q:'',customer:'',type:'All',pay:'',method:'',period:'This month',...period('This month',w.today)};
  const [f,set]=usePersist('cu-history-'+w.user.id,blank);
  const [limit,setLimit]=useState(60);
  const c=people.find((r:Item)=>r.id===f.customer);
- const feed=activityFeed(w).filter((e:Item)=>(!f.customer||e.customerId===f.customer)&&(f.type==='All'||e.type===f.type)&&inRange(e.at,f)
+ const feed=activityFeed(w).filter((e:Item)=>(!f.customer||e.customerId===f.customer)&&(f.type==='All'||e.type===f.type)&&inRange(e.at,f)&&(!f.pay&&!f.method||payMatch(e.pay,e.methods||[],f))
   &&(!f.q||[e.customer,e.step,e.detail].join(' ').toLowerCase().includes(f.q.trim().toLowerCase())));
  const s=c?customerStatement(w,c.id,f):null;
  const groups:Item[]=[];
@@ -445,6 +446,8 @@ function HistoryPage(ctx:any){
   <FilterBar f={f} set={set} blank={blank} placeholder="Search customer, order number or note">
    <Selector title="Customer" options={people.map((r:Item)=>({id:r.id,name:r.name+' · '+r.phone}))} blank="All customers" value={f.customer} onChange={(e:any)=>set({...f,customer:e.target.value})}/>
    <Selector title="Type" options={TYPES} value={f.type} onChange={(e:any)=>set({...f,type:e.target.value})}/>
+   <Selector title="Bill paid?" options={PAY_STATES} blank="Paid or not" value={f.pay||''} onChange={(e:any)=>set({...f,pay:e.target.value})}/>
+   <Selector title="Paid by" options={PAY_METHODS} blank="Any method" value={f.method||''} onChange={(e:any)=>set({...f,method:e.target.value})}/>
    <PeriodFields w={w} f={f} set={set}/>
   </FilterBar>
   {c&&s&&<section className="iv-box cu-one"><Person r={c}/>

@@ -100,10 +100,12 @@ export const navigation: Group[] = [
     planned('reports/subscriptions','Subscription Reports','reports'),
     planned('reports/franchises','Franchise Reports','reports'),
     {path:'reports/financial', title:'Financial Reports', page:'reports', tab:'Aging'},
+    {path:'reports/pnl', title:'Profit & Loss', page:'reports'},
     planned('reports/staff','Staff Performance Reports','reports'),
   ]},
   {title:'Masters', icon:Boxes, items:[
     {path:'masters/products', title:'Product Masters', page:'settings', create:'product'},
+    {path:'masters/expenses', title:'Expense Categories', page:'expenses'},
     planned('masters/categories','Categories & Subcategories','settings'),
     planned('masters/units','Units & Quantities','settings'),
     planned('masters/pricing','Pricing & Discounts','settings'),
@@ -138,7 +140,7 @@ export const destinations = navigation.flatMap(group => group.items);
 export const purchasePaths = ['purchases/orders','purchases/receipts','purchases/bills','purchases/payments','purchases/history',
   'purchases/suppliers','reports/purchases','reports/suppliers','finance/payables'];
 // Served by the Finance workspace (src/app/finance.tsx); payables are in Purchases.
-export const financePaths = ['finance/overview','finance/income','finance/expenses','finance/petty-cash','finance/receivables'];
+export const financePaths = ['finance/overview','finance/income','finance/expenses','finance/petty-cash','finance/receivables','masters/expenses'];
 // Served by the Team workspace (src/app/team.tsx).
 export const teamPaths = ['team/members','team/billing','team/roles'];
 // Served by the Customers workspace (src/app/customers.tsx).

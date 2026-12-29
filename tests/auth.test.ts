@@ -124,7 +124,7 @@ test('Owner adds team members with mobile, password and role; passwords never le
     assert.equal(kavya.phone,'9840012345');assert.equal(kavya.password,undefined);
     assert.equal((await s.command(owner,'staff',{name:'Copy',phone:'9840012345',role:'Sales Staff',active:true})).json.error,'This mobile number is already used by another team member');
     assert.match((await s.command(owner,'staff',{name:'Short',phone:'9840012346',role:'Sales Staff',password:'short',active:true})).json.error,/at least 8/);
-    assert.match((await s.command(owner,'staff',{name:'Nobody',role:'Sales Staff',password:'long enough 1',active:true})).json.error,/mobile number/);
+    assert.match((await s.command(owner,'staff',{name:'Nobody',role:'Sales Staff',password:'long enough 1',active:true})).json.error,/login email/);
     // The plain password is nowhere in the database or in the workspace the browser gets.
     for(const t of ['users','audits','idempotency','credentials'])assert.ok(!JSON.stringify(s.store.db.prepare(`SELECT * FROM ${t}`).all()).includes('kavya-pass-1'),t);
     const team=await s.call('/api/workspace?page=staff',{cookie:owner.cookie});
@@ -151,5 +151,46 @@ test('Owner adds team members with mobile, password and role; passwords never le
     assert.equal((await s.call('/api/workspace?page=staff',{cookie:owner.cookie})).status,200);
     // Backups carry the hashes, so a restore keeps everyone's sign-in.
     const d=dump(s.store);assert.equal(d.tables.credentials.length,2);assert.equal(verifyRestore(d).ok,true);
+  }finally{await s.close()}
+});
+
+test('Team members sign in with the login email the owner sets; the email is not checked; the owner switches features per person',async()=>{
+  const s=await server();
+  try{
+    const o=await s.signIn('9876543210','Farm@Test99');const owner={cookie:o.cookie,csrf:o.json.csrf};
+    // Any login email works: no format check, stored in lower case, nothing sent.
+    const add=await s.command(owner,'staff',{name:'Ravi',email:' Ravi.Counter ',role:'Sales Staff',password:'ravi-pass-1',active:true});
+    assert.equal(add.status,200);const ravi=add.json.result;assert.equal(ravi.email,'ravi.counter');assert.equal(ravi.phone,'');assert.equal(ravi.access,null);
+    assert.equal((await s.command(owner,'staff',{name:'Copy',email:'RAVI.counter',role:'Sales Staff',active:true})).json.error,'This email is already used by another team member');
+    assert.match((await s.command(owner,'staff',{name:'Tiny',email:'ab',role:'Sales Staff',password:'long enough 1',active:true})).json.error,/3–100/);
+    const r=await s.signIn('Ravi.Counter','ravi-pass-1');assert.equal(r.status,200);
+    const ravi1={cookie:r.cookie,csrf:r.json.csrf};
+    const ws=await s.call('/api/workspace?page=orders',{cookie:r.cookie});assert.equal(ws.status,200);
+    assert.ok(ws.json.permissions.write.includes('orders'));assert.ok(!ws.json.permissions.view.includes('expenses'));
+    assert.equal((await s.call('/api/workspace?page=expenses',{cookie:r.cookie})).status,403);
+    // The owner turns POS billing to view only and opens Expenses (change) for Ravi; Team and Settings can never be given.
+    const set=await s.command(owner,'staff',{id:ravi.id,name:'Ravi',email:'ravi.counter',role:'Sales Staff',active:true,
+      access:{view:['customers','orders','inventory','expenses','staff','settings'],write:['customers','expenses','settings','purchases']}});
+    assert.equal(set.status,200);
+    assert.deepEqual(set.json.result.access,{view:['dashboard','customers','orders','inventory','expenses'],write:['customers','expenses']});
+    const ws2=await s.call('/api/workspace?page=expenses',{cookie:r.cookie});assert.equal(ws2.status,200);
+    assert.ok(ws2.json.permissions.write.includes('expenses'));assert.ok(!ws2.json.permissions.write.includes('orders'));
+    assert.equal((await s.call('/api/workspace?page=staff',{cookie:r.cookie})).status,403);
+    assert.equal((await s.call('/api/workspace?page=settings',{cookie:r.cookie})).status,403);
+    assert.equal((await s.call('/api/workspace?page=follow-ups',{cookie:r.cookie})).status,403,'switched off for Ravi');
+    // The server enforces it: billing is now view only.
+    assert.equal((await s.command(ravi1,'checkout',{customerId:'x',items:[]})).status,403);
+    // Editing without sending features keeps them; changing the role goes back to the new role's features.
+    const again=await s.command(owner,'staff',{id:ravi.id,name:'Ravi K',email:'ravi.counter',role:'Sales Staff',active:true});
+    assert.deepEqual(again.json.result.access.write,['customers','expenses']);
+    const moved=await s.command(owner,'staff',{id:ravi.id,name:'Ravi K',email:'ravi.counter',role:'Accountant',active:true});
+    assert.equal(moved.json.result.access,null);
+    // Choosing exactly the role's features is stored as "follow the role".
+    const role={view:['dashboard','customers','orders','inventory','follow-ups','whatsapp'],write:['customers','orders','follow-ups','whatsapp']};
+    assert.equal((await s.command(owner,'staff',{id:ravi.id,name:'Ravi K',email:'ravi.counter',role:'Sales Staff',active:true,access:role})).json.result.access,null);
+    // Saving the owner without a mobile number in the payload keeps the owner's mobile sign-in.
+    assert.equal((await s.command(owner,'staff',{id:'owner',name:'Anandaraj',email:'owner@farm.in',role:'Owner',active:true,access:{view:[],write:[]}})).status,200);
+    const own=s.store.get('users','owner') as any;assert.equal(own.phone,'9876543210');assert.equal(own.access,null);
+    assert.equal((await s.call('/api/workspace?page=staff',{cookie:owner.cookie})).status,200);
   }finally{await s.close()}
 });

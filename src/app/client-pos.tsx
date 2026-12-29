@@ -3,7 +3,7 @@ import {ArrowRight,ArrowLeft,ShoppingCart,Store,X,Trash2,Plus,Undo2,History,Laye
 import {Billing} from './billing';
 import {Checkout} from './checkout';
 import {PosDeliveries} from './pos-deliveries';
-import {Catalogue,PackPicker,Thumb,groups,displayUnit,priceFor,stockFor,sellable,stockState,stateClass,tracked} from './catalogue';
+import {Catalogue,Thumb,groups,displayUnit,priceFor,stockFor,sellable,stockState,stateClass,tracked} from './catalogue';
 import {PosSearch} from './pos-search';
 import {rateFromInput,inputFromRate} from './pos-model';
 import {rupees,type RecordData,type Workspace} from './types';
@@ -60,7 +60,6 @@ export function ClientPOS(p:Props){
  const products:RecordData[]=w.products.filter((r:RecordData)=>!['ARCHIVED','INACTIVE'].includes(r.status)&&!r.review);
  const [restored]=useState(()=>savedCart(w,products));
  const [cart,setCart]=useState<Record<string,number>>(restored.cart);
- const [selected,select]=useState<Record<string,string>>({});
  const [customerId,choose]=useState(params.get('customer')||restored.customerId);
  const [search,setSearch]=useState(''),[pick,setPick]=useState(false);
  const [query,filter]=useState(params.get('product')||''),[category,categorySet]=useState('');
@@ -78,6 +77,8 @@ export function ClientPOS(p:Props){
  const buyer=customers.find(c=>c.id===customerId);
  const choices=customers.filter(c=>[c.name,c.phone,c.area,c.code].join(' ').toLowerCase().includes(search.trim().toLowerCase())).slice(0,30);
  const families=groups(products);
+ // One tile per pack: 1 egg, 6 eggs and 30 eggs are separate products to tap.
+ const tiles=families.flat();
  const matchesQuery=(v:RecordData)=>(!category||category===v.category)&&[v.name,v.family,v.sku,v.barcode].join(' ').toLowerCase().includes(query.trim().toLowerCase());
  const lines=Object.entries(cart).map(([id,qty])=>({product:products.find(v=>v.id===id)!,qty})).filter(l=>l.product);
  const missing=lines.length!==Object.keys(cart).length||lines.some(l=>!sellable(l.product));
@@ -130,14 +131,14 @@ export function ClientPOS(p:Props){
    if(e.key!=='Enter'||!query.trim())return;
    const v=products.find(v=>v.barcode===query.trim()||v.sku===query.trim());
    if(!v){warn('No matching SKU or barcode');return}
-   select(old=>({...old,[v.family]:v.id}));categorySet('');
+   categorySet("");
    if(sellable(v)){add(v);filter('')}else warn(v.name+' needs configuration or is unavailable.');
  }
  const cartPanel=<section className="pos-cart pos-panel">
    {draft&&<div className="pending-msg cart-draft">Billing draft {draft.number}. Saving the checkout replaces it. <button type="button" onClick={clear}>Not this draft</button></div>}
    <div className="cart-title"><h2><ShoppingCart/>Shopping Cart ({lines.length})</h2><button type="button" onClick={clear} disabled={!lines.length}><Trash2 size={16}/>Clear</button></div>
    <div className="cart-list">
-    {!lines.length&&<div className="pos-empty"><ShoppingCart/>Tap a product to add it. For eggs, pick the pack size first.</div>}
+    {!lines.length&&<div className="pos-empty"><ShoppingCart/>Tap a product to add it. Each pack (1 egg, 6 eggs, 30 eggs) is its own tile.</div>}
     {lines.map(({product:v,qty})=><CartLine key={v.id} v={v} qty={qty} rate={rateOf(v)} list={listRate(v)}
       price={paise=>setRate(v.id,paise)} setQty={n=>setQty(v.id,n)}/>)}
    </div>
@@ -150,7 +151,6 @@ export function ClientPOS(p:Props){
      <button className="pos-primary" onClick={()=>{show(false);setPick(false);setPaying(true)}} disabled={!lines.length||!writable||missing||unpriced.length>0||setupPending.length>0}>Checkout<ArrowRight size={18}/></button>
    </div>
  </section>;
- const args={...p,products,families,selected,select,add,cart,warehouse,tier,query,filter,category,categorySet,scan};
  return <div className="pos client-pos">
    <div className="pos-title">
     <div className="pos-heading"><h1>{billing?'Billing & Invoices':catalogue?'Products & Prices':deliveriesTab?'Deliveries':'Create Order'}</h1>
@@ -163,7 +163,7 @@ export function ClientPOS(p:Props){
     <nav aria-label="Point of sale">{['Orders','Billing','Products',...(w.permissions.view.includes('deliveries')?['Deliveries']:[])].map(label=><button key={label} aria-current={item.title===label?'page':undefined} onClick={()=>{reset();navigate('pos/'+label.toLowerCase())}}>{label}</button>)}</nav>
    </div>
    {error&&<div className="pos-warning" role="alert">{error}</div>}
-   {billing?<Billing {...p}/>:catalogue?<Catalogue w={w} warehouse={warehouse} tier={tier} products={products} navigate={navigate}/>:deliveriesTab?<PosDeliveries w={w} command={p.command} form={form}/>:<>
+   {billing?<Billing {...p}/>:catalogue?<Catalogue w={w} warehouse={warehouse} tier={tier} products={products} navigate={navigate} command={p.command}/>:deliveriesTab?<PosDeliveries w={w} command={p.command} form={form}/>:<>
     <div className="sales-options">
       <div className="pos-picker" ref={customerInput} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setPick(false)}} onFocus={()=>setPick(true)} onClick={e=>{if(e.target instanceof HTMLInputElement)setPick(true)}}
        onKeyDown={e=>{if(e.key==='Escape')setPick(false);if(e.key==='Enter'&&choices.length&&e.target instanceof HTMLInputElement)pickBuyer(choices[0].id)}}>
@@ -179,15 +179,12 @@ export function ClientPOS(p:Props){
     <div className={'pos-layout'+(mobile?' mobile-review':'')}>
       <section className="pos-panel pos-catalog">
         <div onKeyDown={scan}><PosSearch placeholder="Search product, SKU or scan barcode" value={query} change={filter}/></div>
-        <div className="pos-filters">{['',...new Set(families.map(g=>g[0].category))].map(v=><button key={v} aria-pressed={category===v} onClick={()=>categorySet(v)}>
-          {v||'All products'}<span>{v?families.filter(g=>g[0].category===v).length:families.length}</span></button>)}</div>
+        <div className="pos-filters">{['',...new Set(tiles.map(v=>v.category).filter(Boolean))].map(v=><button key={v} aria-pressed={category===v} onClick={()=>categorySet(v)}>
+          {v||'All products'}<span>{v?tiles.filter(x=>x.category===v).length:tiles.length}</span></button>)}</div>
         {!products.some(matchesQuery)&&<p role="status">No matching products. Try another name, SKU or category.</p>}
-        <div className="pos-grid">{families.map(group=>{
-          const matches=group.filter(matchesQuery);
-          if(!matches.length)return null;
-          const v=matches.find(x=>x.id===selected[x.family])||matches[0];
+        <div className="pos-grid">{tiles.filter(matchesQuery).map(v=>{
           const qty=cart[v.id]||0,price=priceFor(v,tier)||0,state=stockState(w,v,warehouse);
-          return <div className={'pos-product'+(qty?' selected':'')+(v.image?'':' compact')} key={v.family}>
+          return <div className={'pos-product'+(qty?' selected':'')+(v.image?'':' compact')} key={v.id}>
             <button className="product-tap" disabled={!sellable(v)||!writable} onClick={()=>add(v)} aria-label={'Add '+v.family+' '+displayUnit(v)}>
               <Thumb product={v}/>
               <span className="tile-name"><b>{v.family}</b><small>{displayUnit(v)}</small></span>
@@ -195,7 +192,6 @@ export function ClientPOS(p:Props){
                 <span className={'state-chip '+stateClass(state)}>{state==='In stock'?Math.floor(stockFor(w,v,warehouse)/(v.conversion||1))+' in stock':state}</span></span>
               {v.pack>1&&price>0&&<small className="per-unit">{rupees(Math.round(price/v.pack))} per {v.category==='Eggs'?'egg':'unit'}</small>}
             </button>
-            {group.length>1&&<PackPicker {...args} group={group} v={v}/>}
             {!!qty&&<button className="tray-undo" aria-label={'Remove one '+v.name} onClick={()=>setQty(v.id,qty-1)}><Undo2 size={15}/>{qty}</button>}
           </div>;
         })}</div>

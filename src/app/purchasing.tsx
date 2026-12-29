@@ -132,6 +132,8 @@ function OrderForm({ctx,record,preset={}}:any){
  const [rows,setRows]=useState<Record<string,Item>>(()=>Object.fromEntries(lines.map(l=>[l.productId,{qty:String(l.qty),rate:toRupees(l.rate),tax:String(l.tax||0),unit:l.unit}])));
  const [cat,setCat]=useState(''),[q,setQ]=useState(''),[only,setOnly]=useState(!!record);
  const [quick,setQuick]=useState<Item|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+ // New orders go straight into stock when placed; untick when the goods will come later (then use Goods Receipts).
+ const [receiveNow,setReceiveNow]=useState(!record||record.status==='Draft');
  const key=useRef(crypto.randomUUID());
  const set=(v:Item)=>{setH(x=>({...x,...v}));setError('')};
  const products=baseItems(w.products).filter(x=>!x.review&&!['ARCHIVED','INACTIVE'].includes(x.status)&&(!x.branchId||!h.warehouseId||x.branchId===h.warehouseId));
@@ -163,7 +165,7 @@ function OrderForm({ctx,record,preset={}}:any){
  async function save(place:boolean){
   const issue=problem();if(issue){setError(issue);return}
   setBusy(true);
-  const payload={op:'save',id:record?.id,version:record?.version,place,...h,
+  const payload={op:'save',id:record?.id,version:record?.version,place,receiveNow:place&&receiveNow,...h,
    lines:entered.map(x=>({productId:x.id,qty:Number(row(x.id).qty),rate:toPaise(row(x.id).rate),tax:Number(row(x.id).tax||0),unit:row(x.id).unit}))};
   const r=await command('purchaseOrder',payload,key.current);
   setBusy(false);
@@ -182,7 +184,7 @@ function OrderForm({ctx,record,preset={}}:any){
  return <Modal title={record?'Edit '+record.number:'New purchase order'} Icon={ClipboardList} desc={record?'Change products, rates or dates before anything is received':'Choose the supplier, enter quantities and rates, then place the order'} onClose={close}
   actions={<><span className="pu-foot-total">{entered.length} products · <b>{money(totalValue)}</b></span><Btn icon={X} onClick={close}>Cancel</Btn>
    {(!record||record.status==='Draft')&&<Btn icon={FileText} disabled={busy} onClick={()=>save(false)}>Save draft</Btn>}
-   <Btn primary icon={Send} disabled={busy} onClick={()=>save(true)}>{record?.status==='Ordered'?'Save changes':'Place order'}</Btn></>}>
+   <Btn primary icon={Send} disabled={busy} onClick={()=>save(true)}>{record?.status==='Ordered'?'Save changes':receiveNow?'Place order & add to stock':'Place order'}</Btn></>}>
   {error&&<div className="iv-error" role="alert"><AlertTriangle/>{error}</div>}
   <div className="pu-form-grid">
    <div className="pu-supplier">
@@ -193,6 +195,8 @@ function OrderForm({ctx,record,preset={}}:any){
    <label>Order date<input type="date" value={h.date} max={w.today} onChange={e=>set({date:e.target.value})}/></label>
    <label>Expected delivery<input type="date" value={h.expectedDate} min={h.date} onChange={e=>set({expectedDate:e.target.value})}/></label>
   </div>
+  {(!record||record.status==='Draft')&&<label className="pu-receive-now"><input type="checkbox" checked={receiveNow} onChange={e=>setReceiveNow(e.target.checked)}/>
+   <span><b>Add to stock now</b><small>{receiveNow?'The goods have arrived: placing the order adds every line to stock at '+(locations.find((l:Item)=>l.id===h.warehouseId)?.name||'the chosen location')+'.':'The goods come later: receive them in Goods Receipts.'}</small></span></label>}
   {!locations.length&&<div className="iv-note"><Info/>Add the stock location where goods arrive.{perms.owner&&<Btn onClick={()=>{close();form({type:'warehouse'})}}>Add location</Btn>}</div>}
   {quick&&<div className="iv-box pu-quick"><b>New supplier</b>
    <label>Business name *<input value={quick.name||''} onChange={e=>setQuick({...quick,name:e.target.value})} autoFocus/></label>
@@ -455,12 +459,12 @@ function BillView({ctx,b}:any){
 // ── Supplier payments ───────────────────────────────────────────────────────
 function Payments(ctx:any){
  const {w,open,perms}=ctx;
- const blank={q:'',supplier:'',period:'All time',from:'',to:'',tab:'All'};
+ const blank={q:'',supplier:'',method:'',period:'All time',from:'',to:'',tab:'All'};
  const [f,set]=usePersist('pu-payments-'+w.user.id,blank);
  const tabs=['All','Payments','Debit notes','Credit left','Reversed'];
  const all=(w.supplier_payments||[]).map((x:Item)=>({...x,supplier:nameOf(w.suppliers,x.supplierId),applied:x.reversed?0:x.amount-(x.unallocated||0),state:x.reversed?'Reversed':x.unallocated>0?'Credit left':'Applied'}))
   .sort((a:Item,b:Item)=>b.date.localeCompare(a.date)||String(b.number).localeCompare(String(a.number)));
- const rows=all.filter((x:Item)=>textMatch(x,f.q)&&(!f.supplier||x.supplierId===f.supplier)&&inRange(x.date,f));
+ const rows=all.filter((x:Item)=>textMatch(x,f.q)&&(!f.supplier||x.supplierId===f.supplier)&&inRange(x.date,f)&&(!f.method||x.method===f.method));
  const pick=(t:string)=>t==='All'?rows:t==='Payments'?rows.filter((x:Item)=>x.kind!=='Debit note'):t==='Debit notes'?rows.filter((x:Item)=>x.kind==='Debit note'):t==='Reversed'?rows.filter((x:Item)=>x.reversed):rows.filter((x:Item)=>x.unallocated>0);
  const month=w.today.slice(0,7),live=all.filter((x:Item)=>!x.reversed);
  const labels=tabs.map(t=>t+' ('+pick(t).length+')');
@@ -476,7 +480,9 @@ function Payments(ctx:any){
    ['Debit notes this month',money(live.filter((x:Item)=>x.kind==='Debit note'&&x.date.startsWith(month)).reduce((n:number,x:Item)=>n+x.amount,0)),Undo2,'From purchase returns'],
    ['Credit with suppliers',money(live.reduce((n:number,x:Item)=>n+(x.unallocated||0),0)),Scale,'Advances not yet used'],
    ['Still payable',money((w.bills||[]).reduce((n:number,b:Item)=>n+(b.balance||0),0)),Wallet]]}/>
-  <FilterBar w={w} f={f} set={set} blank={blank} fields={['supplier','period']}/>
+  <FilterBar w={w} f={f} set={set} blank={blank} fields={['supplier','period']}>
+   <Selector title="Paid by" options={METHODS} blank="Any method" value={f.method||''} onChange={e=>set({...f,method:e.target.value})}/>
+  </FilterBar>
   <Tabs choices={labels} current={labels[tabs.indexOf(f.tab)]} change={(t:string)=>set({...f,tab:tabs[labels.indexOf(t)]})}/>
   <Grid title="Payments and debit notes" cols={gridCols(cols)} rows={pick(f.tab)} open={(r:Item)=>open({type:'payment',id:r.id})}
    empty={<Empty icon={HandCoins} title={all.length?'Nothing in this view':'No supplier payments yet'} text="Record each payment to a supplier. It settles their oldest bills first, and anything extra stays as an advance."

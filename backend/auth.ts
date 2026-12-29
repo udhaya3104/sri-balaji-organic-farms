@@ -43,13 +43,22 @@ export function email(value:unknown){
   return s;
 }
 
-/** The user a mobile number or email belongs to. */
+/** A team member's login email, exactly as the owner typed it: nothing is sent to it and its format is not checked. */
+export function loginId(value:unknown){
+  const s=String(value??'').trim().toLowerCase();
+  if(!s)return '';
+  requireThat(s.length>=3&&s.length<=100,'The login email needs 3–100 characters');
+  return s;
+}
+
+/** The user a mobile number or login email belongs to. */
 export function findLogin(store:Store,identifier:unknown):Row|null{
   const id=String(identifier??'').trim();
   if(!id)return null;
-  if(id.includes('@')){const e=id.toLowerCase();return store.all('users').find(u=>String(u.email||'').toLowerCase()===e)||null}
-  let phone='';try{phone=mobile(id)}catch{return null}
-  return phone?store.all('users').find(u=>u.phone===phone)||null:null;
+  const byEmail=()=>{const e=id.toLowerCase();return store.all('users').find(u=>String(u.email||'').toLowerCase()===e)||null};
+  if(id.includes('@'))return byEmail();
+  let phone='';try{phone=mobile(id)}catch{return byEmail()}
+  return (phone?store.all('users').find(u=>u.phone===phone):null)||byEmail();
 }
 const hashOf=(store:Store,userId:string)=>(store.db.prepare('SELECT hash FROM credentials WHERE id=?').get(userId) as any)?.hash as string|undefined;
 export const canSignIn=(store:Store)=>new Set((store.db.prepare('SELECT id FROM credentials').all() as any[]).map(r=>r.id as string));

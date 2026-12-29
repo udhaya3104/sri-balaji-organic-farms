@@ -13,6 +13,7 @@ import {Store,DomainError,requireThat,today,type Row} from './db.ts';
 import {Business,can,modules,validDate} from './service.ts';
 import {initialize,importRecords,readProducts} from './import-client.ts';
 import {receiptPage} from './receipt.ts';
+import {purgeTrash} from './catalogue.ts';
 type Options={demo?:boolean;origins?:string[];ipHeader?:string;apiOnly?:boolean;files?:Bucket|null;backup?:()=>Promise<BackupResult>;restoreToken?:string};
 const printScript=readFileSync(new URL('../public/print.js',import.meta.url),'utf8');
 export function createApp(store:Store,{demo=true,origins=[],ipHeader='',apiOnly=false,files=null,backup,restoreToken=''}:Options={}){
@@ -139,6 +140,6 @@ if(process.env.NODE_ENV!=='test'){
  // Nightly backup at BACKUP_TIME (India time); runs late if the server was down then.
  const backupAt=process.env.BACKUP_TIME||'02:30';
  const nightly=()=>{if(process.env.BACKUP_DISABLED==='true'||backingUp)return;const now=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date()),day=today();if(now<backupAt||backupHistory(store,5).some(r=>r.ok&&today(new Date(r.at))===day))return;backup().catch(e=>console.error(JSON.stringify({event:'backup_failed',message:e.message})))};
- const timer=setInterval(()=>{try{nightly()}catch(e){console.error(JSON.stringify({event:'backup_schedule_failed',message:(e as Error).message}))}try{store.db.prepare('DELETE FROM sessions WHERE expires<?').run(Date.now()-86400000);const b=new Business(store);store.tx(()=>{const owner=store.get('users','owner');if(store.get('settings','business').automations.reorder)b.generateFollowups(owner);for(const c of b.all('campaigns').filter(c=>c.status==='Scheduled'&&c.scheduledAt&&new Date(c.scheduledAt).getTime()<=Date.now())){const result=b.execute(owner,'campaignRun',{id:c.id});b.audit(owner,'Scheduled campaign simulation',result)}})}catch(e){console.error(JSON.stringify({event:'scheduler_failed',message:(e as Error).message}))}},60000);timer.unref();
+ const timer=setInterval(()=>{try{nightly()}catch(e){console.error(JSON.stringify({event:'backup_schedule_failed',message:(e as Error).message}))}try{store.db.prepare('DELETE FROM sessions WHERE expires<?').run(Date.now()-86400000);purgeTrash(store);const b=new Business(store);store.tx(()=>{const owner=store.get('users','owner');if(store.get('settings','business').automations.reorder)b.generateFollowups(owner);for(const c of b.all('campaigns').filter(c=>c.status==='Scheduled'&&c.scheduledAt&&new Date(c.scheduledAt).getTime()<=Date.now())){const result=b.execute(owner,'campaignRun',{id:c.id});b.audit(owner,'Scheduled campaign simulation',result)}})}catch(e){console.error(JSON.stringify({event:'scheduler_failed',message:(e as Error).message}))}},60000);timer.unref();
  for(const sig of ['SIGINT','SIGTERM'])process.on(sig,()=>{clearInterval(timer);server.close(()=>{store.close();process.exit(0)})});
 }

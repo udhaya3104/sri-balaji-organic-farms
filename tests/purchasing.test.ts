@@ -171,3 +171,27 @@ test('Purchase roles: buyers order, accountants pay, the owner voids and reverse
  assert.equal(seen.bills[0].balance,6000);
  assert.equal(b.snapshot(sales).supplier_payments.length,0);
 });
+
+test('Add to stock now: placing a purchase order puts every line into stock at once',()=>{
+ const {s,b,cmd,order,items,white,brown,warehouseId}=setup();
+ const po=cmd('purchaseOrder',{op:'save',place:true,receiveNow:true,...order({reference:'GF-881'})});
+ assert.equal(po.status,'Received');
+ assert.deepEqual(items(po).map(i=>i.received),[300,120]);
+ assert.equal(b.stock(white,warehouseId).onHand,300);
+ assert.equal(b.stock(brown,warehouseId).onHand,120);
+ const grn=s.all('stock_docs').find(d=>d.purchaseId===po.id)!;
+ assert.equal(grn.status,'Posted');assert.equal(grn.invoice,'GF-881');
+ assert.equal(grn.lines[0].batch,po.number,'the batch is the PO number');
+ // A draft is not received, and an order without the tick waits for a Goods Receipt as before.
+ const draft=cmd('purchaseOrder',{op:'save',receiveNow:true,...order()});
+ assert.equal(draft.status,'Draft');
+ const later=cmd('purchaseOrder',{op:'save',place:true,...order()});
+ assert.equal(later.status,'Ordered');
+ assert.equal(b.stock(white,warehouseId).onHand,300);
+ // A product without a unit is set up from the order line (owner), then received.
+ const loose=cmd('product',{name:'Nethili Dry Fish',category:'Seafood',status:'PENDING'}).id;
+ const fish=cmd('purchaseOrder',{op:'save',place:true,receiveNow:true,...order({lines:[{productId:loose,qty:5,rate:40000,unit:'Kg'}]})});
+ assert.equal(fish.status,'Received');
+ assert.equal(s.get('products',loose).baseUnit,'Kg');
+ assert.equal(b.stock(loose,warehouseId).onHand,5);
+});

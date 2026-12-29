@@ -1,12 +1,13 @@
-import {consume,restore,finishSale,writeMove,inventoryDoc,inventorySnapshot,local,scope,lots,rules} from './inventory.ts';
+import {consume,restore,finishSale,writeMove,inventoryDoc,receiveWholeOrder,inventorySnapshot,local,scope,lots,rules,canCost} from './inventory.ts';
+import {pnlDays} from './pnl.ts';
 import {saveCustomer,archiveCustomer,restoreCustomer,addNote,scheduleFollowup,updateFollowup,withinCredit,isOpen} from './customers.ts';
 import {projectLots,roundQty,total} from '../src/app/stock-model.ts';
-import {saveVariant,checkLocation,inventoryUnit} from './catalogue.ts';
+import {saveVariant,checkLocation,inventoryUnit,deleteProducts,restoreProducts,bulkEditProducts} from './catalogue.ts';
 import {Store,DomainError,requireThat,integer,text,today,addDays,type Row,tables} from './db.ts';
-import {checkout,dispatchOrder,deliverOrder,PREPAID} from './checkout.ts';
-import {addExpenses,editExpense,voidExpense,cashEntry,cashCount,voidCashEntry} from './finance.ts';
+import {checkout,dispatchOrder,deliverOrder,PREPAID,phone10} from './checkout.ts';
+import {addExpenses,editExpense,saveExpenseCategories,voidExpense,cashEntry,cashCount,voidCashEntry} from './finance.ts';
 import {purchaseOrder,supplierBill,voidBill,paySupplier,applyCredit,reverseSupplierPayment,billBalance,purchasingSnapshot,nextNumber,receivable,refreshOrder} from './purchasing.ts';
-import {mobile,email,checkPassword,setPassword,endSessions,canSignIn} from './auth.ts';
+import {mobile,loginId,checkPassword,setPassword,endSessions,canSignIn} from './auth.ts';
 
 export const modules=['dashboard','customers','orders','deliveries','inventory','purchases','suppliers','payments','expenses','follow-ups','whatsapp','campaigns','automations','reports','staff','settings'];
 
@@ -31,9 +32,28 @@ export const roles:Record<string,{view:string[];write:string[]}>={
 
 };
 
-const actionModule:Record<string,string>={checkout:'orders',dispatchOrder:'deliveries',deliverOrder:'deliveries',subscriptionOrder:'orders',inventoryDoc:'inventory',inventoryRules:'settings',product:'settings',warehouse:'settings',driver:'deliveries',reviseOrder:'orders',customer:'customers',customerArchive:'customers',customerRestore:'customers',customerNote:'customers',order:'orders',confirmOrder:'orders',cancelOrder:'orders',purchase:'purchases',purchaseOrder:'purchases',receive:'purchases',bill:'purchases',voidBill:'purchases',paySupplier:'payments',applyCredit:'payments',reverseSupplierPayment:'payments',supplier:'suppliers',supplierPayment:'payments',stock:'inventory',transfer:'inventory',trip:'deliveries',dispatch:'deliveries',completeStop:'deliveries',closeTrip:'deliveries',payment:'payments',allocate:'payments',reversePayment:'payments',reconcile:'payments',expense:'expenses',editExpense:'expenses',voidExpense:'expenses',cashEntry:'payments',cashCount:'payments',voidCashEntry:'payments',task:'follow-ups',taskUpdate:'follow-ups',generateFollowups:'follow-ups',message:'whatsapp',simulateMessage:'whatsapp',campaign:'campaigns',campaignRun:'campaigns',campaignPause:'campaigns',automation:'automations',settings:'settings',staff:'staff',return:'inventory',approveCredit:'payments'};
+const actionModule:Record<string,string>={checkout:'orders',dispatchOrder:'deliveries',deliverOrder:'deliveries',subscriptionOrder:'orders',inventoryDoc:'inventory',inventoryRules:'settings',product:'settings',deleteProducts:'settings',restoreProducts:'settings',bulkEditProducts:'settings',warehouse:'settings',driver:'deliveries',reviseOrder:'orders',customer:'customers',customerArchive:'customers',customerRestore:'customers',customerNote:'customers',order:'orders',confirmOrder:'orders',cancelOrder:'orders',purchase:'purchases',purchaseOrder:'purchases',receive:'purchases',bill:'purchases',voidBill:'purchases',paySupplier:'payments',applyCredit:'payments',reverseSupplierPayment:'payments',supplier:'suppliers',supplierPayment:'payments',stock:'inventory',transfer:'inventory',trip:'deliveries',dispatch:'deliveries',completeStop:'deliveries',closeTrip:'deliveries',payment:'payments',allocate:'payments',reversePayment:'payments',reconcile:'payments',expense:'expenses',editExpense:'expenses',expenseCategories:'expenses',voidExpense:'expenses',cashEntry:'payments',cashCount:'payments',voidCashEntry:'payments',task:'follow-ups',taskUpdate:'follow-ups',generateFollowups:'follow-ups',message:'whatsapp',simulateMessage:'whatsapp',campaign:'campaigns',campaignRun:'campaigns',campaignPause:'campaigns',automation:'automations',settings:'settings',staff:'staff',return:'inventory',approveCredit:'payments'};
 
-export function can(user:Row,module:string,write=false){return user.active!==false&&!!roles[user.role]?.[write?'write':'view'].includes(module)}
+// The owner can switch features on or off for each person; without that, the role decides.
+// Team and Settings stay with the owner.
+export const OWNER_ONLY=['staff','settings'];
+export function accessOf(user:Row):{view:string[];write:string[]}{
+ const base=roles[user.role]||{view:[],write:[]};
+ if(user.role==='Owner'||!user.access)return base;
+ return user.access;
+}
+export function cleanAccess(role:string,access:any){
+ if(access==null)return null;
+ requireThat(typeof access==='object'&&Array.isArray(access.view)&&Array.isArray(access.write),'Invalid feature list');
+ const allowed=modules.filter(m=>!OWNER_ONLY.includes(m));
+ const view=[...new Set(['dashboard',...access.view.map(String).filter((m:string)=>allowed.includes(m))])];
+ const write=[...new Set(access.write.map(String).filter((m:string)=>allowed.includes(m)&&view.includes(m)))];
+ const base=roles[role];
+ // Same as the role: keep following the role.
+ if(base&&[...view].sort().join()===[...base.view].sort().join()&&[...write].sort().join()===[...base.write].sort().join())return null;
+ return {view:modules.filter(m=>view.includes(m)),write:modules.filter(m=>write.includes(m))};
+}
+export function can(user:Row,module:string,write=false){return user.active!==false&&!!accessOf(user)[write?'write':'view'].includes(module)}
 
 export class Business {
 
@@ -101,6 +121,9 @@ export class Business {
  const cfg=this.settings();
  if(action==='inventoryDoc')return inventoryDoc(this,actor,p);
  if(action==='inventoryRules')return rules(this.store,p);
+ if(action==='deleteProducts')return deleteProducts(this.store,actor,p);
+ if(action==='restoreProducts')return restoreProducts(this.store,actor,p);
+ if(action==='bulkEditProducts')return bulkEditProducts(this.store,actor,p);
  if(action==='product'&&(cfg.mode==='Client records'||p.status||p.id&&this.get('products',p.id).status))return saveVariant(this.store,p);
  if(action==='product'){const data={name:text(p.name,'Product name',100),variety:text(p.variety,'Variety',100),pricePaise:integer(p.pricePaise,'Selling price',1),costPaise:integer(p.costPaise,'Default cost',1),reorder:integer(p.reorder,'Reorder threshold'),active:p.active!==false};return p.id?this.update('products',p.id,data):this.add('products',data)}
 
@@ -111,7 +134,15 @@ export class Business {
  if(old&&this.all('movements').some(m=>m.warehouseId===p.id))requireThat((old.ownership||'Company')===ownership,'Cannot change ownership after posting');
  const data={name:text(p.name,'Warehouse name',120),area:text(p.area,'Warehouse area',120),kind,ownership,active:true};return p.id?this.update('warehouses',p.id,data):this.add('warehouses',data)}
 
- if(action==='driver'){const phone=text(p.phone,'Phone',30).replace(/\D/g,'');requireThat(phone.length>=10&&phone.length<=15,'Driver phone must contain 10–15 digits');const data={name:text(p.name,'Driver name',120),phone,vehicle:text(p.vehicle,'Vehicle number',30),active:true};return p.id?this.update('drivers',p.id,data):this.add('drivers',data)}
+ if(action==='driver'){
+  // A vehicle with its usual driver. Dispatch picks it from a list and fills the driver's name and mobile.
+  const old=p.id?this.get('drivers',p.id):null;
+  if(old&&p.active===false)return this.update('drivers',old.id,{active:false});
+  const vehicle=text(p.vehicle,'Vehicle number',20).toUpperCase().replace(/\s+/g,' ');
+  requireThat(!this.all('drivers').some(d=>d.id!==old?.id&&d.active!==false&&String(d.vehicle||'').replace(/\s/g,'')===vehicle.replace(/\s/g,'')),'This vehicle is already in the list');
+  const data={vehicle,name:text(p.name,'Driver name',80),phone:phone10(p.phone,'Driver mobile number'),label:String(p.label||'').trim().slice(0,40),active:true};
+  return old?this.update('drivers',old.id,data):this.add('drivers',data);
+ }
 
  if(action==='reviseOrder'){const old=this.get('orders',p.id);requireThat(['Draft','Confirmed'].includes(old.status),'Only an unfulfilled draft or confirmed order may be revised');requireThat(this.all('order_items').filter(i=>i.orderId===old.id).every(i=>!i.inTransit&&!i.delivered),'Order already has fulfillment history');const reason=text(p.revisionReason,'Revision reason');this.execute(actor,'cancelOrder',{id:old.id,reason:'Superseded: '+reason});const replacement=this.execute(actor,'order',{...p,customerId:p.customerId||old.customerId});this.update('orders',replacement.id,{replacesOrderId:old.id,revisionReason:reason});return this.update('orders',old.id,{replacedByOrderId:replacement.id})}
 
@@ -227,7 +258,12 @@ export class Business {
  }
 
  if(action==='bill')return supplierBill(this,actor,p);
- if(action==='purchaseOrder')return purchaseOrder(this,actor,p);
+ if(action==='purchaseOrder'){
+  const po=purchaseOrder(this,actor,p);
+  // "Add to stock now": the goods arrived with the order, so the stock goes in at once.
+  if(p.receiveNow===true&&(p.op||'save')==='save'&&po.status==='Ordered'){receiveWholeOrder(this,actor,po.id,{invoice:p.reference,setup:can(actor,'settings',true)});return this.get('purchases',po.id)}
+  return po;
+ }
  if(action==='voidBill')return voidBill(this,actor,p);
  if(action==='paySupplier')return paySupplier(this,actor,p);
  if(action==='applyCredit')return applyCredit(this,actor,p);
@@ -275,6 +311,7 @@ export class Business {
 
  if(action==='expense')return addExpenses(this,actor,p);
  if(action==='editExpense')return editExpense(this,actor,p);
+ if(action==='expenseCategories')return saveExpenseCategories(this,actor,p);
  if(action==='voidExpense')return voidExpense(this,actor,p);
  if(action==='cashEntry')return cashEntry(this,actor,p);
  if(action==='cashCount')return cashCount(this,actor,p);
@@ -309,12 +346,13 @@ export class Business {
  if(action==='staff'){
 
   requireThat(actor.role==='Owner','Only owner can manage staff',403);requireThat(Object.hasOwn(roles,p.role),'Unknown role');const before=p.id?this.get('users',p.id):null;const active=p.active!==false;if(before?.role==='Owner'&&(!active||p.role!=='Owner'))requireThat(this.all('users').some(x=>x.id!==before.id&&x.role==='Owner'&&x.active),'Cannot remove the last active owner');if(p.role==='Franchise Admin')requireThat(this.get('warehouses',p.warehouseId).kind==='Franchise','Choose an authorized franchise');
- // Team members sign in with their mobile number (or email) and the password the owner sets.
- const phone=mobile(p.phone),mail=email(p.email),password=p.password?checkPassword(p.password):'';
+ // Team members sign in with the login email (or mobile) and the password the owner sets. Fields not sent stay as they are.
+ const phone=p.phone===undefined?before?.phone||'':mobile(p.phone),mail=p.email===undefined?before?.email||'':loginId(p.email),password=p.password?checkPassword(p.password):'';
  if(phone)requireThat(!this.all('users').some(u=>u.id!==before?.id&&u.phone===phone),'This mobile number is already used by another team member');
  if(mail)requireThat(!this.all('users').some(u=>u.id!==before?.id&&String(u.email||'').toLowerCase()===mail),'This email is already used by another team member');
- if(password)requireThat(phone||mail,'Add a mobile number so they can sign in');
- const data={...(before&&(before.role!==p.role||before.warehouseId!==p.warehouseId)?{views:{}}:{}),warehouseId:p.role==='Franchise Admin'?p.warehouseId:null,name:text(p.name,'Staff name',120),role:p.role,active,phone,email:mail,department:String(p.department||'Operations')};
+ if(password)requireThat(phone||mail,'Add the login email so they can sign in');
+ const access=p.role==='Owner'?null:p.access===undefined?(before&&before.role===p.role?before.access||null:null):cleanAccess(p.role,p.access);
+ const data={...(before&&(before.role!==p.role||before.warehouseId!==p.warehouseId)?{views:{}}:{}),warehouseId:p.role==='Franchise Admin'?p.warehouseId:null,name:text(p.name,'Staff name',120),role:p.role,active,phone,email:mail,access,department:String(p.department||'Operations')};
  const saved=p.id?this.update('users',p.id,data):this.add('users',data);
  if(password){setPassword(this.store,saved.id,password);if(saved.id!==actor.id)endSessions(this.store,saved.id,'password')}
  if(!active)endSessions(this.store,saved.id,'inactive');
@@ -349,7 +387,7 @@ export class Business {
 
  snapshot(actor:Row,from='0000-01-01',to='9999-12-31'){
 
-  const view=(m:string)=>can(actor,m);const data:any={user:actor,permissions:roles[actor.role],settings:this.settings(),today:today(),roles};
+  const view=(m:string)=>can(actor,m);const data:any={user:actor,permissions:accessOf(actor),settings:this.settings(),today:today(),roles};
 
   const map:Record<string,string>={customers:'customers',suppliers:'suppliers',products:'inventory',warehouses:'inventory',drivers:'deliveries',orders:'orders',order_items:'orders',invoices:'payments',payments:'payments',allocations:'payments',purchases:'purchases',purchase_items:'purchases',receipts:'purchases',bills:'suppliers',supplier_payments:'payments',supplier_allocations:'payments',trips:'deliveries',stops:'deliveries',proofs:'deliveries',cash:'payments',returns:'inventory',expenses:'expenses',cash_book:'payments',tasks:'follow-ups',campaigns:'campaigns',messages:'whatsapp',executions:'automations',audits:'staff',users:'staff',movements:'inventory',reservations:'inventory'};
 
@@ -385,6 +423,7 @@ export class Business {
   const moves=this.all('movements').filter(inRange);
   const cogs=client?-total(moves.filter(m=>m.orderId),'value'):estimatedCogs;
   const adjustment=total(moves.filter(m=>m.source==='Adjustment'),'value');
+  if(can(actor,'reports')&&canCost(actor))data.pnl=pnlDays(this);
   if(can(actor,'payments')||actor.role==='Owner')data.inventoryFinance={cogs,adjustment,received:total(moves.filter(m=>m.source==='Receipt'),'value'),returned:-total(moves.filter(m=>m.source==='Purchase return'),'value'),loss:-total(moves.filter(m=>m.source==='Wastage'),'value')};
 
 

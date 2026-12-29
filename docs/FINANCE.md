@@ -34,7 +34,10 @@ One popup is used everywhere money comes in: Finance → **Receive payment**, **
 
 Money spent on running the business: diesel, vehicle repair, wages, loading, packaging, rent, electricity, phone, tea and food, or any other category you type.
 
-- **Add expenses** opens a sheet: one date, then up to 30 rows (category, amount, paid by, paid to, note). Empty rows are skipped. All rows are saved together or not at all.
+- **Add expenses** opens a sheet: one date, then up to 30 rows (category, sub-category, amount, paid by, paid to, note). Empty rows are skipped. All rows are saved together or not at all.
+- **Masters → Expense Categories** (or **Categories** on this page) is where the owner or accountant keeps the list: add, rename or remove categories and give each its own sub-categories (for example *Diesel & fuel → Generator*). Changes save together with **Save changes**. Past expenses keep the names they were saved with. **Other** is always there for a one-off, typed when adding.
+- Fuel and vehicle categories (names with diesel, petrol, fuel, vehicle, tyre, van or truck) list the vehicles from Deliveries → Vehicles as sub-categories by themselves, so each cost is booked under a vehicle number and shows in that vehicle's history.
+- Filters: period, category, sub-category (once a category is chosen) and paid by.
 - A row opens the expense to correct it. **Void** needs a reason: the expense stays in the list under **Voided** and leaves every total.
 - "Where the money went" shows the spend per category for the period.
 - Stock wastage is a stock loss, not money paid, so it stays in Inventory and is not counted here.
@@ -57,6 +60,21 @@ Customers who owe money, the oldest unpaid bill first.
 - Tabs by age of the oldest bill: 0–7 days, 8–30, 31–60, over 60. Sort by amount, oldest bill or name.
 - **Collect** opens Receive payment for that customer. **Remind** opens WhatsApp with a ready message listing the bills and the amount (nothing is sent until you press send in WhatsApp).
 - A customer opens their unpaid bills, with **Collect** per bill and a link to the statement.
+
+## Profit & Loss (Reports → Profit & Loss)
+
+For the owner, accountant and purchase manager (it uses stock costs). Pick a period; it is compared with the same number of days just before.
+
+| Line | Where it comes from |
+|---|---|
+| Sales billed, less returns and credit notes = **Net sales** | Bills dated in the period |
+| Cost of the goods sold | The stock cost of what left the shelves for those bills (customer returns put it back). Stock is a cost when it is sold, not when it is bought. |
+| **Gross profit** (and margin %) | Net sales − cost of goods |
+| Stock written off, stock count difference | Wastage documents and stock adjustments at their stock cost |
+| Expenses, by category | Finance → Expenses (costs added to a goods receipt are already in the stock cost) |
+| **Net profit** (or loss) | Gross profit − write-offs ± count difference − expenses |
+
+Bills whose stock had no cost recorded (opening stock entered without a price) are counted and a warning says the profit is overstated until the cost is added. Long periods also get a month-by-month table. Both export to Excel, CSV or PDF.
 
 ## Payables
 

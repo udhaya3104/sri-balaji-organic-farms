@@ -1,11 +1,12 @@
-// Business overview: sales, eggs sold by pack size, money to collect,
-// follow-ups and stock for a chosen period.
+// Business overview: today at a glance (paid, not paid, orders) with charts, then sales, eggs sold by pack size,
+// money to collect, follow-ups and stock for a chosen period.
 import React from 'react';
-import {ShoppingCart,UserPlus,IndianRupee,ReceiptText,Egg,HandCoins,TrendingUp,TrendingDown,Minus,ArrowRight,Phone,MessageCircle,CalendarClock,Package,AlertTriangle,Crown,Users} from 'lucide-react';
+import {ShoppingCart,UserPlus,IndianRupee,ReceiptText,Egg,HandCoins,TrendingUp,TrendingDown,Minus,ArrowRight,Wallet,CircleAlert,CheckCircle2,Phone,MessageCircle,CalendarClock,Package,AlertTriangle,Crown,Users} from 'lucide-react';
 import {type Props} from './pages';
 import {count,dateLabel} from './types';
 import {Btn,money,usePersist,Empty} from './kit';
-import {RANGES,rangeOf,previousOf,change,figures,packSizes,trend,topCustomers,topProducts,dues,stockCheck,sizeLabel} from './dashboard-model';
+import {RANGES,rangeOf,previousOf,change,figures,packSizes,trendPoints,todayBoard,topCustomers,topProducts,dues,stockCheck,sizeLabel} from './dashboard-model';
+import {Donut,PartList,Columns,Lines,Numbers,type Part} from './dashboard-charts';
 import {followupRows,waNumber} from './customer-model';
 import './dashboard.css';
 
@@ -25,6 +26,40 @@ function Panel({title,sub,action,className='',children}:any){
 }
 function Link({children,onClick}:any){return <button type="button" className="db-link" onClick={onClick}>{children}<ArrowRight size={15}/></button>}
 
+const METHOD_COLOR:Record<string,string>={Cash:'#00b894',UPI:'#6a4ce2',Bank:'#f2a600',Other:'#8f8578'};
+/** Today at a glance: what was billed, how much is paid (and how), what is still unpaid, and the orders. */
+function TodayBoard({w,td,cash,navigate}:{w:Item;td:Item;cash:boolean;navigate:(page:string,query?:string)=>void}){
+ const parts:Part[]=[...['Cash','UPI','Bank','Other'].filter(m=>m!=='Other'||td.by.Other>0).map(m=>({key:m,label:'Paid by '+m,value:td.by[m],color:METHOD_COLOR[m]})),
+  {key:'unpaid',label:'Not paid yet',value:td.unpaid,color:'#e4ddd1',track:true}];
+ const bills=(q:string)=>navigate('pos/billing','bill_period=today'+q);
+ const dayName=(d:string)=>new Date(d+'T12:00:00').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'}).replace(',','');
+ const tiles=[
+  cash&&{label:'Billed today',value:money(td.billed),Icon:ReceiptText,sub:count(td.count.bills)+' bills',delta:<Delta now={td.billed} before={td.yesterday.billed} label="yesterday"/>,go:()=>bills('')},
+  cash&&{label:'Paid',value:money(td.paid),Icon:CheckCircle2,tone:'ok',sub:count(td.count.paid)+' bills paid in full'+(td.earlier?' · +'+money(td.earlier)+' old dues taken':''),go:()=>bills('&bill_status=Paid')},
+  cash&&{label:'Not paid yet',value:money(td.unpaid),Icon:CircleAlert,tone:td.unpaid?'warn':'',sub:!td.count.bills?'No bills yet today':td.count.unpaid+td.count.part?count(td.count.unpaid)+' unpaid · '+count(td.count.part)+' part paid':'Every bill today is paid',go:()=>bills('&bill_status=Unpaid')},
+  {label:'Orders today',value:count(td.orders),Icon:ShoppingCart,sub:td.orders?'Drafts and cancelled not counted':'No orders yet today',delta:<Delta now={td.orders} before={td.yesterday.orders} label="yesterday"/>,go:()=>bills('')},
+ ].filter(Boolean) as Item[];
+ return <section className="db-today" aria-label="Today">
+  <header className="db-today-head"><h2>Today</h2><span>{new Date(w.today+'T12:00:00').toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long'})}</span></header>
+  <div className="db-today-tiles">{tiles.map(k=><button type="button" key={k.label} className={'db-tile '+(k.tone||'')} onClick={k.go}>
+   <span className="db-tile-icon"><k.Icon/></span><span className="db-tile-label">{k.label}</span><strong>{k.value}</strong>{k.delta}<small>{k.sub}</small></button>)}</div>
+  <div className={'db-row '+(cash?'today':'')}>
+   {cash&&<Panel title="Today's bills: paid or not" sub={td.billed?Math.round(td.paid/td.billed*100)+'% of today\'s billing is paid':'No bills yet today'} className="db-split">
+    <div className="db-split-body">
+     <Donut parts={parts} total={td.billed} format={money} title="Billed today" empty="No bills yet today"/>
+     <div className="db-split-side"><PartList parts={parts} total={td.billed} format={money}/>
+      {td.earlier>0&&<p className="db-note"><Wallet/>Also taken today for earlier bills: <b>{money(td.earlier)}</b></p>}
+      {td.unpaid>0&&<button type="button" className="db-link" onClick={()=>bills('&bill_status=Unpaid')}>See unpaid bills<ArrowRight size={15}/></button>}</div>
+    </div>
+   </Panel>}
+   <Panel title="Orders per day" sub={'Last 14 days · today '+count(td.orders)+' · best day '+count(Math.max(...td.days.map((d:Item)=>d.orders)))} className="db-orders">
+    <Columns title="Orders per day, last 14 days" rows={td.days} value={(d:Item)=>d.orders} label={(d:Item)=>dayName(d.date)} format={(n:number)=>count(n)} tip={(n:number)=>count(n)+(n===1?' order':' orders')} accent={(d:Item)=>d.date===w.today}/>
+    <Numbers head={['Day','Orders',...(cash?['Billed']:[])]} rows={[...td.days].reverse().map((d:Item)=>[dayName(d.date),count(d.orders),...(cash?[money(d.billed)]:[])])}/>
+   </Panel>
+  </div>
+ </section>;
+}
+
 export function Dashboard(p:Props){
  const {w,navigate,form}=p;
  const [f,set]=usePersist('db-range-'+w.user.id,{name:'Last 7 days',from:'',to:''});
@@ -35,14 +70,13 @@ export function Dashboard(p:Props){
  const cash=view('payments')||view('reports')||w.user.role==='Owner';
  const now=figures(w,r),before=figures(w,prev);
  const sizes=packSizes(w,r);
- const t=trend(w,r);
+ const t=trendPoints(w,r);
+ const td=todayBoard(w,w.today);
  const owed=dues(w);
  const stock=stockCheck(w);
  const tasks=view('follow-ups')?followupRows(w).filter((x:Item)=>x.open&&x.due<=w.today):[];
  const hour=Number(new Intl.DateTimeFormat('en-GB',{hour:'2-digit',hour12:false,timeZone:'Asia/Kolkata'}).format(new Date()));
  const hello=hour<12?'Good morning':hour<17?'Good afternoon':'Good evening';
- const max=Math.max(1,...t.buckets.map((b:Item)=>Math.max(b.sales,b.collected)));
- const every=Math.ceil(t.buckets.length/10);
  const families=sizes.families;
  const columns=sizes.sizes.filter((s:Item)=>s.packs>0||[1,6,30].includes(s.size)).map((s:Item)=>s.size);
  const kpis=[
@@ -60,6 +94,9 @@ export function Dashboard(p:Props){
     {w.permissions.write.includes('customers')&&<Btn icon={UserPlus} onClick={()=>form({type:'customer'})}>Add customer</Btn>}
    </div>
   </div>
+  <TodayBoard w={w} td={td} cash={cash} navigate={navigate}/>
+
+  <div className="db-period-head"><h2>Your business over time</h2></div>
   <div className="db-range" role="group" aria-label="Period">
    {RANGES.map(x=><button type="button" key={x} aria-pressed={f.name===x} onClick={()=>set({...f,name:x,...(x==='Custom'&&!f.from?{from:r.from,to:r.to}:{})})}>{x}</button>)}
    {f.name==='Custom'&&<span className="db-custom"><input type="date" aria-label="From" value={f.from} max={w.today} onChange={e=>set({...f,from:e.target.value})}/>to<input type="date" aria-label="To" value={f.to} max={w.today} onChange={e=>set({...f,to:e.target.value})}/></span>}
@@ -69,14 +106,14 @@ export function Dashboard(p:Props){
    <span className="db-kpi-icon"><k.Icon/></span><span className="db-kpi-label">{k.label}</span><strong>{k.value}</strong>{k.delta}<small>{k.sub}</small></button>)}</div>
 
   <div className="db-row two">
-   {cash?<Panel title="Sales and collections" sub={t.step===1?'Per day':t.step===7?'Per week':'Per month'} className="db-trend"
-    action={<span className="db-legend"><i className="s"/>Sales<i className="c"/>Collected</span>}>
-    {now.sales||now.collected?<div className="db-chart">
-     <div className="db-axis">{[1,.5,0].map(n=><span key={n}>{compact(max*n)}</span>)}</div>
-     <div className="db-bars">{t.buckets.map((b:Item,i:number)=><div key={b.from} className="db-bar" title={`${b.from===b.to?dateLabel(b.from):dateLabel(b.from)+' – '+dateLabel(b.to)}\nSales ${money(b.sales)}\nCollected ${money(b.collected)}`}>
-      <div className="db-bar-area"><i className="s" style={{height:(b.sales/max*100)+'%'}}/><i className="c" style={{height:(b.collected/max*100)+'%'}}/></div>
-      <span>{i%every===0||i===t.buckets.length-1?short(b.from):''}</span></div>)}</div>
-    </div>:<Empty icon={TrendingUp} title="No sales in this period" text="Bills from the POS appear here."/>}
+   {cash?<Panel title="Sales and collections" sub={(t.step===1?'Per day':t.step===7?'Per week':'Per month')+(t.widened?' · last 14 days':'')} className="db-trend"
+    action={<span className="db-legend"><i className="s"/>Billed <b>{money(t.buckets.reduce((n:number,b:Item)=>n+b.sales,0))}</b><i className="c"/>Collected <b>{money(t.buckets.reduce((n:number,b:Item)=>n+b.collected,0))}</b></span>}>
+    {t.buckets.some((b:Item)=>b.sales||b.collected)?<>
+     <Lines title="Billed and collected over time" points={t.buckets} format={money} axis={(n:number)=>n<1000000?'₹'+Math.round(n/100).toLocaleString('en-IN'):compact(n)}
+      dateLabel={(b:Item)=>b.from===b.to?short(b.from):short(b.from)+' – '+short(b.to)}
+      series={[{key:'sales',label:'Billed',color:'#257de0'},{key:'collected',label:'Collected',color:'#f47230'}]}/>
+     <Numbers head={[t.step===1?'Day':t.step===7?'Week from':'Month from','Billed','Collected']} rows={t.buckets.map((b:Item)=>[dateLabel(b.from),money(b.sales),money(b.collected)])}/>
+    </>:<Empty icon={TrendingUp} title="No sales in this period" text="Bills from the POS appear here."/>}
    </Panel>:<Panel title="Orders" sub="Sales figures are visible to the owner and accounts"><p className="db-big">{count(now.orders)}</p></Panel>}
 
    <Panel title="Eggs sold by pack size" sub={count(sizes.eggs)+' eggs in '+count(sizes.packs)+' packs'} className="db-sizes"

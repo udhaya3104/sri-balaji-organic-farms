@@ -4,19 +4,31 @@ The Team Members menu has three pages: **All Team Members**, **Daily Billing** a
 
 ## Adding a person
 
-1. **Add team member**: full name, mobile number, role and a password of at least 8 characters.
-2. The popup then shows what to hand over: the website, the mobile number and the password, with a **Copy** button. **Send sign-in link** opens WhatsApp with the website and their mobile number. The password is never put in the WhatsApp message; tell it to them yourself.
-3. They open the website and sign in with that mobile number and password. There is no OTP and no invite link.
+1. **Add team member**: full name, **login email**, a password of at least 8 characters and a role.
+2. The login email is just the ID they type to sign in. It is not checked (any text of 3–100 characters works, for example `kumar@saibalaji.in` or `kumar.counter`) and nothing is ever sent to it. It is stored in lower case, so `Kumar@Farm.in` and `kumar@farm.in` are the same login.
+3. The popup then shows what to hand over: the website, the login email and the password, with **Copy login details**. Hand them over yourself.
+4. They open the website and sign in with that login email and password. There is no OTP, no invite link and no mobile number.
 
-A mobile number can belong to one person only; the form says who already uses it. One login works on one device at a time; signing in on another device asks first and signs the first device out.
+A login email can belong to one person only; the form says who already uses it. The owner (and anyone added before December 2026 with a mobile number) can still sign in with that mobile number. One login works on one device at a time; signing in on another device asks first and signs the first device out.
+
+## What each person can use
+
+The form has a **What they can use** section with every feature and three choices: **Off**, **View** or **Change**.
+
+- It starts from the role (Sales Staff, Accountant…). Change any feature and that person gets their own list; **Same as role** puts it back.
+- **Dashboard** is always on. **Team** and **Settings** (including Product Masters) stay with the owner and cannot be given to anyone.
+- The server enforces it: a feature that is Off is missing from the menu and its data is not sent; View shows it without the buttons that change things; a command for a feature set to View is refused.
+- People with their own list show **Own features** in the list, and Roles & Permissions names them under their role.
+- Changing someone's role goes back to the new role's features.
 
 ## Managing a person
 
-Click a person to see their details and billing.
+Click a person to see their details, what they can use, and their billing.
 
-- **Edit or reset password**: change the name, mobile or role, or set a new password. A new password signs them out everywhere.
+- **Edit or reset password**: change the name, login email, role or features, or set a new password. A new password signs them out everywhere.
 - **Turn off**: they can no longer sign in and are signed out at once. Their bills keep their name. **Turn on** lets them sign in again. You cannot turn yourself off.
-- The list shows each person's mobile, role, whether they can sign in, when they last signed in, and what they billed today and this month.
+- The list shows each person's login, role, whether they can sign in, when they last signed in, and what they billed today and this month.
+- The bills list in a person's view has a **Paid** filter (Cash, UPI, Bank, Other or On credit).
 
 ## Daily Billing (who billed what)
 

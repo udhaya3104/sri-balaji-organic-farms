@@ -205,3 +205,4 @@ body:has(.iv-modal[open]){overflow:hidden}
 .iv .iv-btn.off{opacity:.5;cursor:not-allowed}
 @media(max-width:800px){.iv .iv-sheet-tools>label:not(.iv-search):not(.iv-pick){flex:1 1 45%}.iv .iv-sheet tr.child td:first-child{padding-left:18px}}
 .iv .iv-entry select[aria-label^="Batch of"]{min-width:230px;max-width:300px}
+.iv-note>span{flex:1 1 240px;min-width:0}

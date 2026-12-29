@@ -1,5 +1,7 @@
 import {net,statusOf} from './pos-model.ts';
 import type {RecordData,Workspace} from './types';
+import {invoiceMethods} from './pay-filter.ts';
+import {methodOf} from './finance-model.ts';
 
 // Billing lists invoices together with draft orders, which are bills saved
 // before stock is confirmed. Filters are plain data so they can be saved per user.
@@ -38,24 +40,17 @@ export function periodRange(f:Pick<BillFilters,'period'|'from'|'to'>,today:strin
 export function bills(w:Workspace,today:string):Bill[]{
   const customers=new Map<string,RecordData>(w.customers.map((c:RecordData)=>[c.id,c]));
   const products=new Map<string,RecordData>((w.products||[]).map((p:RecordData)=>[p.id,p]));
-  const payments=new Map<string,RecordData>((w.payments||[]).map((p:RecordData)=>[p.id,p]));
   const orders=new Map<string,RecordData>((w.orders||[]).map((o:RecordData)=>[o.id,o]));
   // Who saved the bill (the login used at the POS).
   const team=new Map<string,string>((w.team||w.users||[]).map((u:RecordData)=>[u.id,u.name]));
   const by=(o?:RecordData)=>o?.actorId?team.get(o.actorId)||'Former team member':'';
-  const paidBy=new Map<string,Set<string>>();
-  for(const a of w.allocations||[]){
-    const pay=payments.get(a.paymentId);
-    if(!pay||pay.reversed)continue;
-    if(!paidBy.has(a.invoiceId))paidBy.set(a.invoiceId,new Set());
-    paidBy.get(a.invoiceId)!.add(pay.method||'Cash');
-  }
+  const paidBy=invoiceMethods(w);
   const itemsOf=new Map<string,RecordData[]>();
   for(const i of w.order_items||[])itemsOf.set(i.orderId,[...(itemsOf.get(i.orderId)||[]),i]);
   const families=(items:RecordData[])=>[...new Set(items.map(i=>products.get(i.productId)?.family||i.productName).filter(Boolean))] as string[];
   const invoiced=new Set((w.invoices||[]).map((i:RecordData)=>i.orderId));
   const list:Bill[]=(w.invoices||[]).map((i:RecordData)=>{
-    const methods=[...(paidBy.get(i.id)||[])],status=statusOf(i),items=i.items||itemsOf.get(i.orderId)||[];
+    const methods=paidBy.get(i.id)||[],status=statusOf(i),items=i.items||itemsOf.get(i.orderId)||[];
     return {id:i.id,kind:'invoice',number:i.number,orderNumber:orders.get(i.orderId)?.number||'',invoice:i,order:orders.get(i.orderId),
       customerId:i.customerId,customerName:i.customerName||customers.get(i.customerId)?.name||'',customer:customers.get(i.customerId),
       date:i.date,createdAt:i.createdAt||'',due:i.due||'',amount:net(i),paid:i.paid||0,balance:i.balance||0,methods,
@@ -88,7 +83,7 @@ export function filterBills(list:Bill[],f:BillFilters,today:string){
     &&(!q||[b.number,b.orderNumber,b.customerName,b.customer?.phone,b.customer?.code,...b.products].join(' ').toLowerCase().includes(q))
     &&(!f.customer||b.customerId===f.customer)
     &&(!f.product||b.products.includes(f.product))
-    &&(!f.method||(f.method==='Not paid'?b.kind==='invoice'&&!b.paid:b.methods.includes(f.method)))
+    &&(!f.method||(f.method==='Not paid'?b.kind==='invoice'&&!b.paid:b.methods.some(m=>methodOf(m)===f.method)))
     &&(!f.by||b.byId===f.by)
     &&(min===null||b.amount>=min)&&(max===null||b.amount<=max));
 }

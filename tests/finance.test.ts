@@ -49,6 +49,24 @@ test('An expense can be corrected or voided with a reason; voided ones leave the
  assert.equal(cmd('expense',{category:'Tea',amount:100},accounts).saved[0].actorId,'acc');
 });
 
+test('Expense categories: the owner keeps the list with sub-categories; each expense can name its sub-category',()=>{
+ const {s,cmd}=fixture();
+ const saved=cmd('expenseCategories',{categories:[{name:' Diesel  & fuel ',subs:['TN 05 AB 1234','tn 05 ab 1234','Generator',' ']},{name:'Rent',subs:[]}]});
+ assert.deepEqual(saved.expenseCategories,[{name:'Diesel & fuel',subs:['TN 05 AB 1234','Generator']},{name:'Rent',subs:[]}]);
+ assert.deepEqual(s.get('settings','business').expenseCategories,saved.expenseCategories);
+ assert.ok(s.get('settings','business').name,'other settings stay');
+ assert.throws(()=>cmd('expenseCategories',{categories:[]}),/between 1 and 60/);
+ assert.throws(()=>cmd('expenseCategories',{categories:[{name:'Rent'},{name:'rent'}]}),/twice/);
+ assert.throws(()=>cmd('expenseCategories',{categories:[{name:'Other'}]}),/always there/);
+ assert.throws(()=>cmd('expenseCategories',{categories:[{name:''}]}),/Category name is required/);
+ // Sales staff cannot change the list; the accountant can.
+ assert.throws(()=>cmd('expenseCategories',{categories:[{name:'Tea'}]},counter),/denied/i);
+ assert.equal(cmd('expenseCategories',{categories:[{name:'Tea',subs:['Staff']}]},accounts).expenseCategories[0].name,'Tea');
+ const e=cmd('expense',{date:today(),rows:[{category:'Diesel & fuel',subcategory:' TN 05 AB 1234 ',amount:200000,method:'Cash'},{category:'Rent',amount:500000,method:'Bank'}]}).saved;
+ assert.equal(e[0].subcategory,'TN 05 AB 1234');assert.equal(e[1].subcategory,'');
+ assert.equal(cmd('editExpense',{id:e[0].id,category:'Diesel & fuel',subcategory:'Generator',amount:200000,method:'Cash',date:today()}).subcategory,'Generator');
+});
+
 test('Petty cash: money in and out of the drawer, counts and voids',()=>{
  const {s,cmd}=fixture();
  cmd('cashEntry',{kind:'Opening cash',amount:200000,date:today()});

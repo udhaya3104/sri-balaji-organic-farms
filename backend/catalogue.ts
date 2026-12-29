@@ -2,6 +2,7 @@ import {integer,requireThat,text,type Row,type Store} from './db.ts';
 
 export function saveVariant(store:Store,p:any){
   const old=p.id?store.get('products',p.id):null;
+  requireThat(!old?.deletedAt,'This product is in Trash. Restore it first.');
   const fields:Record<string,any>={};
   for(const key of ['family','sku','barcode','description','category','subcategory','sellingUnit','baseUnit','purchaseUnit','hsn','netQuantity','fssai','packedBy','address','storage','nutrition','basis','template','branchId','image','labelImage']){
     fields[key]=String(p[key]??old?.[key]??'').trim();
@@ -20,7 +21,8 @@ export function saveVariant(store:Store,p:any){
   const name=text(p.name,'Product name',120);
   const status=p.status||'PENDING';
   requireThat(['PENDING','ACTIVE','INACTIVE','ARCHIVED','SOLDOUT'].includes(status),'Unknown status');
-  const products=store.all('products');
+  // Products in Trash do not block a SKU, barcode or variant; restoring checks again.
+  const products=store.all('products').filter(x=>!x.deletedAt);
   if(fields.branchId)requireThat(store.get('warehouses',fields.branchId).active!==false,'Choose an active branch');
   for(const key of ['image','labelImage'])requireThat(!fields[key]||/^\/farm\/[a-z0-9.-]+$/i.test(fields[key]),'Choose a local farm asset');
   requireThat(!fields.barcode||/^[ -~]{1,64}$/.test(fields.barcode),'Use a printable barcode');
@@ -70,3 +72,89 @@ export function inventoryUnit(store:Store,id:string,location:string){
   return product;
 }
 
+
+// ── Delete, restore and bulk edit ───────────────────────────────────────────
+// Delete moves products to Trash: hidden everywhere you pick products, kept for
+// old bills and stock history, restorable for 60 days, then removed if unused.
+export const TRASH_DAYS=60;
+function idList(v:any){
+  requireThat(Array.isArray(v)&&v.length>0&&v.length<=500,'Select 1–500 products');
+  const ids=[...new Set(v.map((x:any)=>String(x)))] as string[];
+  return ids;
+}
+const onHand=(store:Store,id:string)=>store.all('movements').filter(m=>m.productId===id).reduce((n,m)=>n+Number(m.qty||0),0);
+const OPEN=['Draft','Confirmed','Partially dispatched','Dispatched','Partially delivered'];
+
+export function deleteProducts(store:Store,actor:Row,p:any){
+  const ids=idList(p.ids),chosen=new Set(ids);
+  const rows=ids.map(id=>store.get('products',id));
+  const blocked:string[]=[];
+  const openOrders=new Set(store.all('orders').filter(o=>OPEN.includes(o.status)).map(o=>o.id));
+  const openPOs=new Set(store.all('purchases').filter(o=>['Draft','Ordered','Partially received'].includes(o.status)).map(o=>o.id));
+  for(const r of rows){
+    if(r.deletedAt)continue;
+    const stock=Math.round(onHand(store,r.id)*1000)/1000;
+    if(stock)blocked.push(`${r.name} has ${stock} ${r.baseUnit||'units'} in stock`);
+    else if(store.all('order_items').some(i=>i.productId===r.id&&openOrders.has(i.orderId)&&i.qty-(i.delivered||0)-(i.cancelled||0)>0))blocked.push(r.name+' is on an open order');
+    else if(store.all('purchase_items').some(i=>i.productId===r.id&&!i.removed&&openPOs.has(i.purchaseId)))blocked.push(r.name+' is on an open purchase order');
+    else{
+      const pack=store.all('products').find(x=>!x.deletedAt&&x.id!==r.id&&x.stockId===r.id&&!chosen.has(x.id));
+      if(pack)blocked.push(`${r.name} is the stock source of ${pack.name}; delete that pack too`);
+    }
+  }
+  requireThat(!blocked.length,blocked.slice(0,5).join(' · ')+(blocked.length>5?` · and ${blocked.length-5} more`:''));
+  const at=new Date().toISOString();
+  let moved=0;
+  for(const r of rows)if(!r.deletedAt){
+    store.update('products',r.id,{deletedAt:at,deletedBy:actor.name,deletedById:actor.id,statusBeforeDelete:r.status,status:'ARCHIVED',active:false});moved++;
+  }
+  return {id:ids[0],deleted:moved};
+}
+
+export function restoreProducts(store:Store,actor:Row,p:any){
+  const ids=idList(p.ids);
+  let restored=0;
+  for(const id of ids){
+    const r=store.get('products',id);
+    if(!r.deletedAt)continue;
+    store.update('products',id,{deletedAt:null,deletedBy:null,deletedById:null,status:'INACTIVE',active:false});
+    // Back to how it was before; saveVariant checks SKU, barcode and duplicate packs again.
+    saveVariant(store,{id,name:r.name,status:r.statusBeforeDelete||'PENDING'});
+    store.update('products',id,{statusBeforeDelete:null,restoredBy:actor.name,restoredAt:new Date().toISOString()});
+    restored++;
+  }
+  return {id:ids[0],restored};
+}
+
+const BULK_TEXT=['category','subcategory'],BULK_NUMBER=['pricePaise','retailPaise','wholesalePaise','distributorPaise','franchisePaise','gst','reorder','minimum'];
+export function bulkEditProducts(store:Store,actor:Row,p:any){
+  const ids=idList(p.ids);
+  const patch:Record<string,any>={};
+  const src=p.patch&&typeof p.patch==='object'?p.patch:{};
+  for(const k of BULK_TEXT)if(src[k]!=null&&String(src[k]).trim()!=='')patch[k]=text(src[k],k==='category'?'Category':'Subcategory',80);
+  for(const k of BULK_NUMBER)if(src[k]!=null&&src[k]!=='')patch[k]=Number(src[k]);
+  if(src.status)requireThat(['ACTIVE','INACTIVE','SOLDOUT'].includes(src.status),'Choose Active, Inactive or Sold out');
+  requireThat(Object.keys(patch).length||src.status,'Choose at least one thing to change');
+  let changed=0;
+  for(const id of ids){
+    const old=store.get('products',id);
+    requireThat(!old.deletedAt,old.name+' is in Trash');
+    saveVariant(store,{id,name:old.name,status:src.status||old.status,...patch});
+    changed++;
+  }
+  return {id:ids[0],changed};
+}
+
+/** Removes products that have been in Trash for 60 days and were never used. Used ones stay hidden for their history. */
+export function purgeTrash(store:Store,now=Date.now()){
+  const cutoff=new Date(now-TRASH_DAYS*86400000).toISOString();
+  const old=store.all('products').filter(x=>x.deletedAt&&x.deletedAt<cutoff);
+  if(!old.length)return 0;
+  const used=new Set<string>();
+  for(const t of ['movements','order_items','purchase_items'])for(const r of store.all(t))used.add(r.productId);
+  for(const d of store.all('stock_docs'))for(const l of d.lines||[])used.add(l.productId);
+  for(const x of store.all('products'))if(x.stockId&&x.stockId!==x.id)used.add(x.stockId);
+  let removed=0;
+  for(const x of old)if(!used.has(x.id)){store.db.prepare('DELETE FROM products WHERE id=?').run(x.id);removed++}
+  return removed;
+}

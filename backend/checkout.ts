@@ -16,6 +16,12 @@ const optional=(v:any,label:string,max:number)=>{
  return v.trim();
 };
 // Dispatch and delivery times are typed in India time as YYYY-MM-DDTHH:mm; empty means now.
+/** An Indian mobile number: 10 digits, a leading +91 or 0 is dropped. */
+export function phone10(v:any,label:string){
+ const digits=String(v??'').replace(/\D/g,'').replace(/^(91|0)(?=\d{10}$)/,'');
+ requireThat(/^\d{10}$/.test(digits),`Enter the ${label.toLowerCase()} (10 digits)`);
+ return digits;
+}
 function moment(v:any,label:string){
  if(v==null||v==='')return new Date().toISOString();
  requireThat(typeof v==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v),`Enter the ${label} date and time`);
@@ -91,7 +97,9 @@ export function dispatchOrder(b:any,actor:Row,p:any){
  requireThat(o.status==='Confirmed','Only a confirmed order waiting for delivery can be dispatched');
  requireThat(!openStops(b,o.id),'This order is already on a delivery trip');
  const vehicle=text(p.vehicle,'Vehicle number',20).toUpperCase().replace(/\s+/g,' ');
- const driver=optional(p.driver,'Driver name',80);
+ const driver=text(p.driver,'Driver name',80);
+ const driverPhone=phone10(p.driverPhone,'Driver mobile number');
+ const driverId=p.driverId?b.get('drivers',String(p.driverId)).id:null;
  const at=moment(p.at,'dispatch');
  for(const i of b.all('order_items').filter((x:Row)=>x.orderId===o.id)){
   const q=i.qty-(i.delivered||0)-(i.cancelled||0)-(i.inTransit||0);
@@ -105,7 +113,7 @@ export function dispatchOrder(b:any,actor:Row,p:any){
   b.update('order_items',i.id,{inTransit:(i.inTransit||0)+q});
  }
  b.deriveOrder(o.id);
- b.update('orders',o.id,{delivery:{...(o.delivery||{address:o.address,date:o.deliveryDate}),status:'Dispatched',dispatchedAt:at,vehicle,driver,dispatchedBy:actor.name}});
+ b.update('orders',o.id,{delivery:{...(o.delivery||{address:o.address,date:o.deliveryDate}),status:'Dispatched',dispatchedAt:at,vehicle,driver,driverPhone,driverId,dispatchedBy:actor.name}});
  b.notify('delivery',o.customerId,`Order ${o.number} is on the way. Vehicle ${vehicle}.`,'dispatch:'+o.id);
  return b.get('orders',o.id);
 }

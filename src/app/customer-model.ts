@@ -2,6 +2,7 @@
 // Pure functions: tests/customer-model.test.ts covers them.
 import {daysBetween,inRange} from './purchase-model.ts';
 import {dateLabel} from './types.ts';
+import {invoiceMethods,payState} from './pay-filter.ts';
 
 type Item=Record<string,any>;
 export const SEGMENTS=['All','Buying now','Going quiet','No orders yet','To collect','Archived'];
@@ -129,11 +130,13 @@ export function followupRows(w:Item,people:Item[]=customerRows(w)){
 export function activityFeed(w:Item){
  const name=new Map<string,string>((w.customers||[]).map((c:Item)=>[c.id,c.name]));
  const items=groupBy(w.order_items,'orderId');
+ const bill=new Map<string,Item>((w.invoices||[]).map((i:Item)=>[i.orderId,i])),paidBy=invoiceMethods(w as any);
  const ev:Item[]=[];
  for(const o of w.orders||[])ev.push({id:o.id,at:o.date,ts:o.createdAt,kind:'order',type:'Orders',customerId:o.customerId,
-  step:o.status==='Cancelled'?'Order cancelled':o.status==='Draft'?'Draft order':'Order '+o.number,detail:lineText(items.get(o.id)||[]),amount:o.amount,status:o.status});
+  step:o.status==='Cancelled'?'Order cancelled':o.status==='Draft'?'Draft order':'Order '+o.number,detail:lineText(items.get(o.id)||[]),amount:o.amount,status:o.status,
+  ...(bill.get(o.id)?{pay:payState(bill.get(o.id)!.paid||0,bill.get(o.id)!.balance||0),methods:paidBy.get(bill.get(o.id)!.id)||[]}:{})});
  for(const p of w.payments||[])ev.push({id:p.id,at:p.date,ts:p.createdAt,kind:'payment',type:'Payments',customerId:p.customerId,
-  step:p.reversed?'Payment reversed':'Payment received',detail:[p.method,p.reference].filter(Boolean).join(' · '),amount:p.amount,status:p.reversed?'Reversed':'Posted'});
+  step:p.reversed?'Payment reversed':'Payment received',detail:[p.method,p.reference].filter(Boolean).join(' · '),amount:p.amount,status:p.reversed?'Reversed':'Posted',methods:[p.method||'Cash']});
  for(const t of w.tasks||[]){
   ev.push({id:t.id+'p',at:String(t.createdAt).slice(0,10),ts:t.createdAt,kind:'followup',type:'Follow-ups',customerId:t.customerId,step:'Follow-up planned',detail:`${t.title} · due ${dateLabel(t.due)}`});
   if(!openTask(t)&&t.outcome)ev.push({id:t.id+'d',at:String(t.closedAt||t.updatedAt).slice(0,10),ts:t.closedAt||t.updatedAt,kind:'followup',type:'Follow-ups',customerId:t.customerId,step:t.status==='Order Created'?'Follow-up closed by an order':'Follow-up done',detail:`${t.title}: ${t.outcome}`});

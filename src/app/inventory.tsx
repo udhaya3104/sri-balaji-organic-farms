@@ -56,7 +56,7 @@ export function Inventory(p:Props){
  const locs=w.warehouses.filter(h=>h.active!==false);
  const admin=w.user.role==='Owner',write=w.permissions.write.includes('inventory'),buy=w.permissions.write.includes('purchases');
  const categories=[...new Set<string>(w.products.map(r=>r.category).filter(Boolean))].sort((a,b)=>(Object.keys(art).indexOf(a)+1||100)-(Object.keys(art).indexOf(b)+1||100));
- const source=w.products.filter(r=>r.externalId),products=source.length?source:w.products;
+ const live=w.products.filter(r=>!r.deletedAt),source=live.filter(r=>r.externalId),products=source.length?source:live;
  const change=(k,v)=>{set({...f,[k]:v});switchTab('')};
  const pick=(k,options,blank,title='')=><Selector {...{title,options,blank}} value={f[k]||''} onChange={e=>change(k,e.target.value)}/>;
  const input=(k,label,type='text')=><label>{label}<input type={type} value={f[k]||''} onChange={e=>change(k,e.target.value)}/></label>;

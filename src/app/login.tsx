@@ -6,11 +6,11 @@ import './login.css';
 type Other={device:string;since:number|null};
 const when=(t:number|null)=>t?new Date(t).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}):'';
 
-/** Sign in with a mobile number or email and a password. No OTP, no links. */
+/** Sign in with the login email (or the owner's mobile number) and a password. No OTP, no links. */
 export function Login({onLogin,notice=''}:{onLogin:()=>Promise<void>;notice?:string}){
   const [login,setLogin]=useState(''),[password,setPassword]=useState(''),[show,setShow]=useState(false),[caps,setCaps]=useState(false);
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[other,setOther]=useState<Other|null>(null);
-  const byEmail=login.includes('@');
+  const byEmail=!/^[\d\s+()-]+$/.test(login.trim());
   async function signIn(force=false){
     setBusy(true);setError('');
     try{
@@ -50,11 +50,11 @@ export function Login({onLogin,notice=''}:{onLogin:()=>Promise<void>;notice?:str
           <button className="signin-secondary" type="button" disabled={busy} onClick={()=>setOther(null)}>Cancel</button>
         </div>:<form onSubmit={submit} noValidate>
           <h1>Sign in</h1>
-          <p className="signin-lead">Use your mobile number or email and your password.</p>
+          <p className="signin-lead">Use the login email (or mobile number) and password you were given.</p>
           {notice&&!error&&<div className="signin-notice" role="status"><Info size={17}/><span>{notice}</span></div>}
-          <label className="signin-field"><span>Mobile number or email</span>
+          <label className="signin-field"><span>Login email or mobile</span>
             <span className="signin-input">{byEmail?<Mail size={18}/>:<Smartphone size={18}/>}
-              <input name="login" value={login} onChange={e=>setLogin(e.target.value)} autoComplete="username" inputMode={byEmail?'email':'text'} placeholder="98765 43210 or name@email.com" required autoFocus spellCheck={false} autoCapitalize="none"/>
+              <input name="login" value={login} onChange={e=>setLogin(e.target.value)} autoComplete="username" inputMode={byEmail?'email':'text'} placeholder="name@email.com" required autoFocus spellCheck={false} autoCapitalize="none"/>
             </span>
           </label>
           <label className="signin-field"><span>Password</span>

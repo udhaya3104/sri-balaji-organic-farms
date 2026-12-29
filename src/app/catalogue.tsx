@@ -6,6 +6,7 @@ import type {Props} from './pages';
 import {rupees,type RecordData,type Workspace} from './types';
 import {useSavedView} from './views';
 import {apiFetch} from './api';
+import {useSelection,SelectAll,RowCheck,BulkBar,TrashButton,DeleteButton} from './product-bulk';
 
 export function groups(rows:RecordData[]){
  const families=new Map<string,RecordData[]>();
@@ -33,10 +34,6 @@ export const sellable=(v:RecordData)=>!!v.active||(['ACTIVE','PENDING'].includes
 const eggPhotos=['white-1','white-6','white-30','brown-1','brown-6','country-1','country-6','jumbo-1','duck-1','duck-6','quail-1','quail-12','kadaknath-1','sonali-1'].map(k=>`/farm/egg-${k}.webp`);
 export function Photo({product:v}:{product:RecordData}){
  return <span className="farm-photo">{v.image?<img className={/\/farm\/(duck|quail)\.png$/.test(v.image)?"round-photo":""} src={v.image} alt="" loading="lazy"/>:<Package size={42}/>}</span>;
-}
-export function PackPicker({group,v,select,filter}){
- return <div className="pack-picker">{group.map((x:RecordData)=><button key={x.id} aria-pressed={x.id===v.id}
-  title={x.name} onClick={()=>{select(old=>({...old,[x.family]:x.id}));filter('')}}>{displayUnit(x)}</button>)}</div>;
 }
 function Stats({stats}){
  return <div className="bill-stats">{stats.map(([label,value,Icon])=><div key={label} className="pos-panel"><span><Icon size={27}/></span><div>{label}<strong>{value}</strong></div></div>)}</div>;
@@ -70,7 +67,7 @@ type CatalogueView={q:string;category:string;state:string;layout:'list'|'grid'};
 
 // Products tab: a price list and stock view. Selling happens only in the Orders tab,
 // and product changes only in Product Masters, so each screen has one job.
-export function Catalogue({w,warehouse,tier,products,navigate}:{w:Workspace;warehouse:string;tier:string;products:RecordData[];navigate:Props['navigate']}){
+export function Catalogue({w,warehouse,tier,products,navigate,command}:{w:Workspace;warehouse:string;tier:string;products:RecordData[];navigate:Props['navigate'];command:Props['command']}){
  const saved=w.user?.views?.catalogue||{};
  const [view,setView]=useState<CatalogueView>({q:typeof saved.q==='string'?saved.q:'',category:typeof saved.category==='string'?saved.category:'',
    state:typeof saved.state==='string'?saved.state:'',layout:saved.layout==='grid'?'grid':'list'});
@@ -87,6 +84,7 @@ export function Catalogue({w,warehouse,tier,products,navigate}:{w:Workspace;ware
  const families=groups(products).map(g=>g.filter(matches)).filter(g=>g.length);
  const rows=families.flat();
  const manage=w.permissions.view.includes('settings');
+ const edit=w.permissions.write.includes('settings'),sel=useSelection();
  if(detail){
    const n=warehouse==='pending'?null:stockFor(w,detail,warehouse);
    return <section className="pos-panel cat-detail"><button onClick={()=>open(null)}><ArrowLeft/>Back to products</button>
@@ -99,6 +97,7 @@ export function Catalogue({w,warehouse,tier,products,navigate}:{w:Workspace;ware
        ['Barcode',detail.barcode],['GST %',detail.gst],['Description',detail.description]])}
      {detail.labelImage&&<img className="label-preview" src={detail.labelImage} alt={detail.name+' packaging'}/>}
      <div className="cat-buttons"><button className="pos-outline" onClick={()=>navigate('orders')}><ShoppingBag size={18}/>Sell in Orders</button>
+       {edit&&<DeleteButton w={w} command={command} v={detail} done={()=>open(null)}/>}
        {manage&&<button className="pos-primary" onClick={()=>navigate('masters/products')}><Pencil size={17}/>Edit in Product Masters</button>}</div>
    </section>;
  }
@@ -116,11 +115,13 @@ export function Catalogue({w,warehouse,tier,products,navigate}:{w:Workspace;ware
       <button aria-pressed={view.layout==='grid'} onClick={()=>set({layout:'grid'})}><Grid2X2 size={17}/>Grid</button></div>
    </div>
    {warehouse==='pending'&&<p className="pending-msg">Stock counts are pending, so items sell as drafts. Sell from the Orders tab.</p>}
-   <p className="cat-count" aria-live="polite">{rows.length} of {products.length} items{view.q||view.category||view.state?<> · <button onClick={()=>set({q:'',category:'',state:''})}>Clear filters</button></>:null}</p>
+   <p className="cat-count" aria-live="polite">{rows.length} of {products.length} items{view.q||view.category||view.state?<> · <button onClick={()=>set({q:'',category:'',state:''})}>Clear filters</button></>:null}
+    {edit&&<span className="cat-trash"><TrashButton w={w} command={command}/></span>}</p>
+   {edit&&<BulkBar w={w} command={command} sel={sel} shown={rows} category={view.category}/>}
    {view.layout==='list'?<div className="pos-panel price-list" role="table" aria-label="Price list">
-     <div className="price-row price-head" role="row">{['Product','Category','Pack','Rate','Stock','Status',''].map(h=><span key={h} role="columnheader">{h}</span>)}</div>
+     <div className="price-row price-head" role="row">{['Product','Category','Pack','Rate','Stock','Status',''].map(h=><span key={h} role="columnheader">{h==='Product'&&edit?<span className="price-name"><SelectAll sel={sel} shown={rows}/>Product</span>:h}</span>)}</div>
      {rows.map(v=><div key={v.id} className="price-row" role="row" onClick={()=>open(v)}>
-       <span className="price-name"><Thumb product={v}/><span><b>{v.family||v.name}</b><small>{v.sku?'SKU '+v.sku:'SKU pending'}</small></span></span>
+       <span className="price-name">{edit&&<RowCheck sel={sel} v={v}/>}<Thumb product={v}/><span><b>{v.family||v.name}</b><small>{v.sku?'SKU '+v.sku:'SKU pending'}</small></span></span>
        <span>{v.category}</span><span>{displayUnit(v)}</span>
        <span className="price-rate"><b>{rate(v)?rupees(rate(v)):'Rate pending'}</b><small>{perUnit(v,rate(v))}</small></span>
        <span>{warehouse==='pending'||!v.active?'—':Math.floor(stockFor(w,v,warehouse)/(v.conversion||1))}</span>
@@ -172,7 +173,8 @@ export function ProductMasters({w,command,navigate,params}:Props){
  const [id,select]=useState(''),[tab,change]=useState(tabs[0]),[draft,edit]=useState<RecordData|null>(null);
  const [message,notify]=useState(''),[busy,lock]=useState(false),[print,preview]=useState(false);
  const file=useRef<HTMLInputElement>(null);
- const records:RecordData[]=w.products;
+ const records:RecordData[]=w.products.filter((v:RecordData)=>!v.deletedAt);
+ const sel=useSelection();
  const categories=[...new Set(records.map(v=>v.category).filter(Boolean))];
  const rows=records.filter(v=>(!category||category===v.category)&&(!status||v.status===status)&&[v.name,v.sku,v.barcode,v.family].join(' ').toLowerCase().includes(query.toLowerCase()))
     .sort((a,b)=>Number(b.active)-Number(a.active)||Number(!!b.image)-Number(!!a.image));
@@ -221,7 +223,7 @@ export function ProductMasters({w,command,navigate,params}:Props){
  const sectionsNav=<div className="master-tabs">{tabs.map(t=><button key={t} aria-pressed={tab===t&&!print} onClick={()=>{preview(false);change(t)}}>{t}</button>)}</div>;
  return <div className="pos masters">
   <div className="master-head"><div><h1>Product Masters</h1><p>Configure products, units, pricing and inventory rules</p></div>
-    {!draft&&write&&<div className="cat-actions"><button className="pos-primary" onClick={()=>start()}><Plus/>Add Product</button>
+    {!draft&&write&&<div className="cat-actions"><TrashButton w={w} command={command}/><button className="pos-primary" onClick={()=>start()}><Plus/>Add Product</button>
     <input hidden type="file" ref={file} accept=".xlsx" onChange={e=>{const f=e.target.files?.[0];if(f)upload(f);e.target.value=''}}/>
     <button className="pos-outline" disabled={busy} title="Import new STOCK REPORT rows. Existing records are preserved." onClick={()=>file.current?.click()}><FileSpreadsheet size={20}/>Import Excel</button></div>}
   </div>
@@ -241,10 +243,11 @@ export function ProductMasters({w,command,navigate,params}:Props){
     <select aria-label="Status" value={status} onChange={e=>setStatus(e.target.value)}><option value="">Status: All</option>{choices.map(s=><option key={s}>{s}</option>)}</select>
     <button className="pos-outline" onClick={()=>exportList(rows)}><Download size={18}/>Export</button>
    </div>
+   {write&&<BulkBar w={w} command={command} sel={sel} shown={rows} category={category}/>}
    <div className="master-layout">
-    <div className="pos-panel master-list"><div className="master-row"><span>#</span><span>Product</span><span>Category</span><span>Unit</span><span>Price</span><span>Status</span><span>Edit</span></div>
+    <div className="pos-panel master-list"><div className="master-row"><span>{write?<SelectAll sel={sel} shown={rows}/>:'#'}</span><span>Product</span><span>Category</span><span>Unit</span><span>Price</span><span>Status</span><span>Edit</span></div>
       {rows.map((v,i)=><div key={v.id} className={'master-row'+(v===r?' current':'')} onClick={()=>{select(v.id);preview(false);if(innerWidth<1000)document.querySelector('.config-card')?.scrollIntoView({block:'start'})}}>
-       <span>{i+1}</span><button onClick={()=>select(v.id)}><Photo product={v}/><span><b>{v.name}</b><small>{v.sku||'SKU pending'}</small></span></button>
+       <span>{write?<RowCheck sel={sel} v={v}/>:i+1}</span><button onClick={()=>select(v.id)}><Photo product={v}/><span><b>{v.name}</b><small>{v.sku||'SKU pending'}</small></span></button>
        <span>{v.category}</span><span>{v.baseUnit||'—'}</span><em>{amount(v.pricePaise)}</em><span className={'stock-tag '+v.status}>{v.status}</span>
        {write&&<button aria-label={'Edit '+v.name} onClick={e=>{e.stopPropagation();start(v)}}><Pencil size={17}/></button>}
       </div>)}
@@ -263,6 +266,7 @@ export function ProductMasters({w,command,navigate,params}:Props){
           <button onClick={()=>navigate('inventory')}>Inventory <ChevronRight size={17}/></button></>}
       </>}
       <div className="cat-buttons"><button className="pos-outline" onClick={()=>preview(!print)}><Barcode size={19}/>{print?'Close label':'Label preview'}</button>
+      {write&&<DeleteButton w={w} command={command} v={r} done={()=>select('')}/>}
       {write&&<button className="pos-primary" onClick={()=>start(r)}><Pencil size={18}/>Edit Product</button>}</div>
     </section>}
    </div>

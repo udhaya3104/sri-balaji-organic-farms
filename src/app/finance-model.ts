@@ -26,6 +26,21 @@ export function periodRange(name:string,today:string,custom:Item={}):{from:strin
 export const within=(d:string,r:{from:string;to:string})=>!!d&&d>=r.from&&d<=r.to;
 export const nameOf=(w:Item,id?:string)=>id?((w.team||w.users||[]).find((u:Item)=>u.id===id)?.name||'Former team member'):'';
 export const methodOf=(m:string)=>METHODS.includes(m)?m:'Other';
+/** Expense categories from Masters → Expense Categories, each with its sub-categories. Until the owner saves a list, the defaults. */
+export type ExpenseCategory={name:string;subs:string[]};
+export function expenseCategories(w:Item):ExpenseCategory[]{
+ const saved=w.settings?.expenseCategories;
+ return Array.isArray(saved)&&saved.length?saved:EXPENSE_CATEGORIES.filter(c=>c!=='Other').map(name=>({name,subs:[]}));
+}
+/** Fuel and vehicle costs list the business's vehicles as sub-categories, so each cost is booked under a vehicle number. */
+export const isVehicleCost=(name:string)=>/diesel|petrol|fuel|vehicle|tyre|tire|van|truck/i.test(name);
+const plateKey=(v:any)=>String(v||'').toUpperCase().replace(/\s+/g,'');
+export function vehiclePlates(w:Item):string[]{return (w.drivers||[]).filter((d:Item)=>d.active!==false&&d.vehicle).map((d:Item)=>String(d.vehicle))}
+export function subcategoriesOf(w:Item,category:string):string[]{
+ const subs=[...(expenseCategories(w).find(c=>c.name===category)?.subs||[])];
+ if(isVehicleCost(category))for(const v of vehiclePlates(w))if(!subs.some(x=>plateKey(x)===plateKey(v)))subs.push(v);
+ return subs;
+}
 /** India time of a stored timestamp, e.g. "4:05 pm". */
 export const clock=(at?:string)=>at?new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',hour:'numeric',minute:'2-digit',hour12:true}).format(new Date(at)):'';
 

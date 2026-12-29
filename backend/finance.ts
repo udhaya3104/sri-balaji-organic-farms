@@ -15,8 +15,26 @@ const pastDate=(v:any,label='Date')=>{
 };
 function expenseFields(r:any){
  const method=r.method||'Cash';requireThat(EXPENSE_METHODS.includes(method),'Choose how it was paid');
- return {category:line(r.category,'Category',60,true),amount:integer(r.amount,'Amount',1),method,
+ return {category:line(r.category,'Category',60,true),subcategory:line(r.subcategory,'Sub-category',60),amount:integer(r.amount,'Amount',1),method,
   payee:line(r.payee,'Paid to',100),notes:line(r.notes,'Note',300)};
+}
+
+/** The expense categories the business uses, each with its own sub-categories (for example Diesel → the vehicle number). */
+export const DEFAULT_EXPENSE_CATEGORIES=['Diesel & fuel','Vehicle repair','Salaries & wages','Loading & unloading','Packaging & trays','Rent','Electricity','Phone & internet','Tea & food'];
+export function saveExpenseCategories(b:Business,actor:Row,p:any){
+ const list=Array.isArray(p.categories)?p.categories:[];
+ requireThat(list.length>=1&&list.length<=60,'Keep between 1 and 60 categories');
+ const seen=new Set<string>();
+ const categories=list.map((c:any)=>{
+  const name=line(c?.name,'Category name',60,true);
+  requireThat(name.toLowerCase()!=='other','"Other" is always there; give this category its own name');
+  requireThat(!seen.has(name.toLowerCase()),'"'+name+'" is in the list twice');seen.add(name.toLowerCase());
+  const subs=new Map<string,string>();
+  for(const x of Array.isArray(c.subs)?c.subs:[]){const v=line(x,'Sub-category',60);if(v&&!subs.has(v.toLowerCase()))subs.set(v.toLowerCase(),v)}
+  requireThat(subs.size<=80,'At most 80 sub-categories under '+name);
+  return {name,subs:[...subs.values()]};
+ });
+ return b.update('settings','business',{expenseCategories:categories,expenseCategoriesAt:new Date().toISOString(),expenseCategoriesBy:actor.id});
 }
 
 /** One or many expenses for one date, saved together. */

@@ -10,8 +10,8 @@ type Item=Record<string,any>;
 
 export const money=(n:any)=>n==null?'—':n<0?'−'+rupees(-n):rupees(n||0);
 
-export function Btn({children,primary=false,icon:Icon=Plus,...rest}:any){
- return <button type="button" className={'iv-btn'+(primary?' solid':'')} {...rest}>{Icon&&<Icon size={18}/>} {children}</button>;
+export function Btn({children,primary=false,icon:Icon=Plus,className='',...rest}:any){
+ return <button type="button" className={'iv-btn'+(primary?' solid':'')+(className?' '+className:'')} {...rest}>{Icon&&<Icon size={18}/>} {children}</button>;
 }
 export function Selector({title,options,blank,...rest}:any){
  const id=React.useId();

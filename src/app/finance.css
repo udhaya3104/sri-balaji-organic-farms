@@ -73,7 +73,7 @@
 
 /* Bulk expense sheet */
 .fin-sheet{display:flex;flex-direction:column;gap:6px}
-.fin-sheet>div{display:grid;grid-template-columns:minmax(180px,1.3fr) 130px 120px minmax(140px,1fr) minmax(140px,1.2fr) 42px;gap:8px;align-items:start}
+.fin-sheet>div{display:grid;grid-template-columns:minmax(170px,1.2fr) minmax(150px,1fr) 120px 110px minmax(130px,1fr) minmax(130px,1.1fr) 42px;gap:8px;align-items:start}
 .fin-sheet-head{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:#8a7f72;padding:0 2px}
 .fin-cat{display:flex;gap:6px;min-width:0}.fin-cat>*{flex:1 1 0;min-width:0}
 .fin-sheet button{min-height:36px;border:0!important;background:none!important;color:#9b5a4b}
@@ -100,3 +100,54 @@
  .fin-bars i{grid-column:1/-1;grid-row:2}
  .fin-bars small{display:none}
 }
+/* Masters → Expense Categories (src/app/expense-master.tsx) */
+.xm-add{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.iv .xm-add>label{flex:0 1 420px}
+.xm-hint{color:#9a5b00;font-weight:650;align-self:center}
+.xm-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:14px}
+.xm-card{display:flex;flex-direction:column;gap:10px;padding:14px 16px;border:1px solid #e7dfd3;border-radius:14px;background:#fffdf9}
+.xm-card header{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center}
+.xm-card header input{font:inherit;font-size:16px;font-weight:750;border:1px solid transparent;border-radius:8px;padding:6px 8px;margin-left:-8px;background:transparent;min-width:0}
+.xm-card header input:hover,.xm-card header input:focus{border-color:#d6cfc7;background:#fff}
+.xm-card header h3{margin:0;font-size:16px}
+.xm-card header small{grid-column:1;color:#7d6f5f;font-size:13px}
+.xm-remove{grid-column:2;grid-row:1/span 2;border:1px solid #e6dfd6;background:#fff;border-radius:9px;width:36px;height:36px;display:grid;place-items:center;color:#9b3b2c;cursor:pointer}
+.xm-remove:hover{background:#fbeee9}
+.xm-subs{display:flex;flex-wrap:wrap;gap:6px;min-height:28px;align-items:center}
+.xm-subs em{color:#9b8f80;font-style:normal;font-size:13px}
+.xm-chip{display:inline-flex;align-items:center;gap:5px;padding:4px 6px 4px 10px;border-radius:999px;background:#eef1e8;color:#2d4a28;font-size:13px;font-weight:650}
+.xm-chip small{color:#6b7f63;font-weight:700}
+.xm-chip button{border:0;background:transparent;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;cursor:pointer;color:#4b5f44}
+.xm-chip button:hover{background:#dfe7d6}
+.xm-chip.car{background:#e8eef6;color:#22416b;padding-right:10px}
+.xm-subadd{display:flex;gap:8px}
+.xm-subadd input{flex:1;min-width:0;border:1px solid #d6cfc7;border-radius:9px;padding:8px 10px;font:inherit;font-size:14px}
+.xm-cars{display:flex;align-items:center;gap:6px;margin:0;color:#4a5f7d;font-size:12.5px}
+.xm-other{background:#f7f3ea;border-style:dashed}.xm-other p{margin:0;color:#6b6157;font-size:14px}
+.fin-sheet-foot{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+/* Reports → Profit & Loss (src/app/pnl-report.tsx) */
+.pl-statement,.pl-months{display:flex;flex-direction:column;padding:6px 0!important;overflow-x:auto}
+.pl-months>header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 20px}
+.pl-months>header h2{margin:0}
+.pl-row{display:grid;grid-template-columns:minmax(240px,1.6fr) minmax(130px,1fr) 110px minmax(130px,1fr) minmax(130px,1fr);gap:14px;align-items:center;padding:10px 20px;border-bottom:1px solid #f2ebe0;font-size:15px;min-width:720px}
+.pl-months .pl-row{grid-template-columns:minmax(160px,1.2fr) repeat(5,minmax(110px,1fr))}
+.pl-row>*:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
+.pl-row small{display:block;font-size:12px;color:#7d6f5f;font-weight:600}
+.pl-row>span:first-child small{margin-top:2px}
+.pl-head{font-size:12px!important;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:#7d6f5f;background:#f7f2e9;border-bottom:1px solid #eadfce}
+.pl-head small{text-transform:none;letter-spacing:0}
+.pl-group{font-size:12px!important;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:#8a7f72;padding-top:14px;border-bottom:0}
+.pl-row.sub>span:first-child{padding-left:16px;color:#4b4036}
+.pl-row.sub strong{font-weight:600}
+.pl-row.less strong{color:#5b5047}
+.pl-row.total{background:#fbf8f2;font-weight:750}
+.pl-row.total strong{font-size:16px}
+.pl-row.result{background:#eef5e9;border-bottom:0;font-weight:800;font-size:16.5px}
+.pl-row.result strong{font-size:19px;color:#14501f}
+.pl-row.result.loss{background:#fcebe6}.pl-row.result.loss strong{color:#9a2a12}
+.pl-muted{color:#8a7f72}
+.pl-neg{color:#9a2a12}
+.pl-change{display:inline-flex;align-items:center;gap:4px;font-weight:700;font-size:13.5px}
+.pl-change.up{color:#1b5a22}.pl-change.down{color:#9a2a12}
+.pl-warn{background:#fff4dc!important;border-color:#f0d49a!important}
+.iv.pl .iv-filter>label{flex:0 1 280px}
