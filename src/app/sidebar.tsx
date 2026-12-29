@@ -1,6 +1,6 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {ChevronDown, X, ClipboardList, ReceiptText, Package, Truck, LogOut} from 'lucide-react';
-import {navigation, type resolveRoute} from './navigation';
+import {navigation, shownIn, type resolveRoute} from './navigation';
 import {initials, type RecordData} from './types';
 
 const posIcons = {'pos/orders':ClipboardList, 'pos/billing':ReceiptText, 'pos/products':Package, 'pos/deliveries':Truck};
@@ -12,7 +12,7 @@ function posIcon(path:string){
 type SidebarProps = {
   route: ReturnType<typeof resolveRoute>;
   name: string;
-  boot: {user:RecordData; users:RecordData[]; permissions:string[]; demo:boolean} | null;
+  boot: {user:RecordData; users:RecordData[]; permissions:string[]; demo:boolean; tenant?:{kind:string;name:string;viewing?:boolean}} | null;
   open: boolean;
   close: () => void;
   navigate: (target:string) => void;
@@ -74,14 +74,14 @@ export function Sidebar({route, name, boot, open, close, navigate, switchUser, s
         <a className="brand" href="/dashboard" onClick={e=>follow(e,'dashboard')}>
           <img src="/farm/logo.jpg" alt="Sai Balaji Organic Farms"/>
           <span><b>{name.replace(/organic farms/i,'').trim().toUpperCase()}</b>
-            <strong>ORGANIC FARMS</strong><small>Fresh Eggs. Healthier Tomorrow.</small>
+            <strong>ORGANIC FARMS</strong>{boot?.tenant?.kind==='franchise'?<small className="nav-branch">{boot.tenant.name} franchise</small>:<small>Fresh Eggs. Healthier Tomorrow.</small>}
           </span>
         </a>
         <button className="nav-close" aria-label="Close navigation" onClick={close}><X size={20}/></button>
       </div>
       <nav className="module-nav" aria-label="Main navigation">
         {navigation.map(module => {
-          const items = module.items.filter(item => boot?.permissions.includes(item.page));
+          const items = module.items.filter(item => boot?.permissions.includes(item.page) && shownIn(item, boot?.tenant?.kind));
           if (!items.length) return null;
           const Icon = module.icon;
           const selected = module === group;

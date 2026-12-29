@@ -9,7 +9,11 @@ import {putObject,getObject,type Bucket} from './object-store.ts';
 /** Business tables in foreign-key order. Sessions are short-lived and left out; sign-in passwords are kept (as hashes). */
 export const backupTables=[...tables,'imports','customer_stage','idempotency','migrations','stock_files','credentials'] as const;
 const keyed:Record<string,string>={migrations:'version',idempotency:'id',stock_files:'id',credentials:'id'};
-export type Dump={format:'sai-balaji-backup';version:1;createdAt:string;source:string;tables:Record<string,any[]>;checksums:Record<string,{rows:number;sha256:string}>};
+export type Dump={format:'sai-balaji-backup';version:1;createdAt:string;source:string;tables:Record<string,any[]>;checksums:Record<string,{rows:number;sha256:string}>;
+ /** Each franchise's own database, by franchise id (backend/franchise.ts). */
+ franchises?:Record<string,Dump>};
+/** Franchise databases to include: [franchise id, its store]. */
+export type FranchiseStores=()=>[string,Store][];
 
 function rowsOf(store:Store,t:string){
   return (store.db.prepare(`SELECT * FROM ${t} ORDER BY ${keyed[t]||store.order}`).all() as any[]).map(r=>{
@@ -73,18 +77,28 @@ export function compare(expected:Dump,actual:Dump){
 
 /** Restores into a throwaway schema (PostgreSQL) or memory (SQLite), then removes it. */
 export function verifyRestore(d:Dump,url?:string){
-  const schema='restore_check_'+randomUUID().replaceAll('-','').slice(0,12);
-  const check=url&&isPostgres(url)?new Store(url,{schema}):new Store(':memory:');
-  try{return restore(check,d)}
-  finally{if(check.dialect==='postgres')try{check.db.exec(`DROP SCHEMA "${schema}" CASCADE`)}catch{}check.close()}
+  const one=(x:Dump)=>{
+    const schema='restore_check_'+randomUUID().replaceAll('-','').slice(0,12);
+    const check=url&&isPostgres(url)?new Store(url,{schema}):new Store(':memory:');
+    try{return restore(check,x)}
+    finally{if(check.dialect==='postgres')try{check.db.exec(`DROP SCHEMA "${schema}" CASCADE`)}catch{}check.close()}
+  };
+  const result:{ok:boolean;mismatches:string[];rows:number}=one(d);
+  // Every franchise's copy is restored and checked the same way.
+  for(const [id,f] of Object.entries(d.franchises||{})){const r=one(f);result.rows+=r.rows;result.mismatches.push(...r.mismatches.map(t=>id+':'+t))}
+  result.ok=!result.mismatches.length;
+  return result;
 }
 
 export type BackupResult={id:string;at:string;ok:boolean;rows:number;bytes:number;uploaded:boolean;key?:string;verified:boolean;mismatches?:string[];note?:string;error?:string};
 
-export async function runBackup(store:Store,{bucket,url}:{bucket:Bucket|null;url?:string}):Promise<BackupResult>{
+export async function runBackup(store:Store,{bucket,url,franchises}:{bucket:Bucket|null;url?:string;franchises?:FranchiseStores}):Promise<BackupResult>{
   const at=new Date().toISOString(),result:BackupResult={id:randomUUID(),at,ok:false,rows:0,bytes:0,uploaded:false,verified:false};
   try{
-    const d=dump(store),bytes=pack(d);
+    const d=dump(store);
+    const extra=franchises?franchises():[];
+    if(extra.length)d.franchises=Object.fromEntries(extra.map(([id,s])=>[id,dump(s)]));
+    const bytes=pack(d);
     result.bytes=bytes.length;
     let copy:Uint8Array=bytes;
     if(bucket){

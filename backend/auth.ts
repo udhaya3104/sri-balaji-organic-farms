@@ -74,7 +74,7 @@ export function setPassword(store:Store,userId:string,password:unknown){
     .run(userId,hashPassword(checkPassword(password)),new Date().toISOString());
 }
 /** Signs a user out everywhere except the session kept, recording why. */
-export function endSessions(store:Store,userId:string,reason:'moved'|'password'|'inactive',keep=''){
+export function endSessions(store:Store,userId:string,reason:'moved'|'password'|'inactive'|'paused',keep=''){
   const now=Date.now();
   store.db.prepare('UPDATE sessions SET expires=?, ended=? WHERE user_id=? AND id<>? AND expires>?').run(now,reason,userId,keep,now);
 }
@@ -82,6 +82,7 @@ export const endedMessage:Record<string,string>={
   moved:'You were signed out because this login was opened on another device.',
   password:'Your password was changed. Sign in with the new password.',
   inactive:'This account has been switched off. Ask the owner.',
+  paused:'This franchise has been paused by Head Office. Please contact Head Office.',
 };
 
 /** "Chrome · Windows" from a User-Agent header. */

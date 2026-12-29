@@ -4,15 +4,19 @@ import {dirname} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {PgSync,type Driver} from './pg-sync.ts';
 export type Row = {id:string; [key:string]:any};
-export const tables=['settings','users','customers','suppliers','products','warehouses','drivers','orders','order_items','reservations','movements','invoices','payments','allocations','purchases','purchase_items','receipts','bills','supplier_payments','supplier_allocations','trips','stops','proofs','cash','returns','expenses','tasks','campaigns','messages','executions','audits','stock_docs','cash_book'] as const;
+export const tables=['settings','users','customers','suppliers','products','warehouses','drivers','orders','order_items','reservations','movements','invoices','payments','allocations','purchases','purchase_items','receipts','bills','supplier_payments','supplier_allocations','trips','stops','proofs','cash','returns','expenses','tasks','campaigns','messages','executions','audits','stock_docs','cash_book','franchises','stock_requests'] as const;
 const refs:Record<string,Record<string,string>>={orders:{customer_id:'customerId'},order_items:{order_id:'orderId',product_id:'productId',warehouse_id:'warehouseId'},reservations:{item_id:'itemId'},movements:{product_id:'productId',warehouse_id:'warehouseId'},invoices:{customer_id:'customerId',order_id:'orderId'},payments:{customer_id:'customerId'},allocations:{payment_id:'paymentId',invoice_id:'invoiceId'},purchases:{supplier_id:'supplierId'},purchase_items:{purchase_id:'purchaseId',product_id:'productId',warehouse_id:'warehouseId'},receipts:{purchase_id:'purchaseId'},bills:{supplier_id:'supplierId'},supplier_payments:{supplier_id:'supplierId'},supplier_allocations:{payment_id:'paymentId',bill_id:'billId'},trips:{driver_id:'driverId'},stops:{trip_id:'tripId',item_id:'itemId'},proofs:{stop_id:'stopId'},cash:{stop_id:'stopId'},returns:{item_id:'itemId'},tasks:{customer_id:'customerId'},messages:{customer_id:'customerId'}};
 export const isPostgres=(target:string)=>/^postgres(ql)?:\/\//i.test(target);
 /** Opens SQLite (a file path or ':memory:') or PostgreSQL (a postgres:// URL) behind one synchronous API. */
 export class Store {
  db:Driver;
  dialect:'sqlite'|'postgres';
+ /** Where the data lives (file, ':memory:' or URL) and the PostgreSQL schema, so a franchise store can be placed beside it. */
+ target:string;
+ schema:string;
  private depth=0;
  constructor(target:string,{schema}:{schema?:string}={}){
+  this.target=target;this.schema=schema||'';
   // Tests can run the whole suite on PostgreSQL: each in-memory store gets its own schema.
   const testUrl=target===':memory:'?process.env.TEST_DATABASE_URL:'';
   if(isPostgres(target)||testUrl){
@@ -28,7 +32,7 @@ export class Store {
    if(!db.prepare('PRAGMA table_info(stock_files)').all().some((c:any)=>c.name==='location'))db.exec('ALTER TABLE stock_files ADD COLUMN location TEXT');
    // Sessions record the device and address, and why a session ended early (moved to another device, password changed).
    const sessionCols=(db.prepare('PRAGMA table_info(sessions)').all() as any[]).map(c=>c.name);
-   for(const [col,type] of [['device','TEXT'],['ip','TEXT'],['created','INTEGER'],['ended','TEXT']])if(!sessionCols.includes(col))db.exec(`ALTER TABLE sessions ADD COLUMN ${col} ${type}`);
+   for(const [col,type] of [['device','TEXT'],['ip','TEXT'],['created','INTEGER'],['ended','TEXT'],['viewing','TEXT']])if(!sessionCols.includes(col))db.exec(`ALTER TABLE sessions ADD COLUMN ${col} ${type}`);
   }
   this.migrateIdentifiers();
  }
@@ -40,6 +44,8 @@ export class Store {
  add(table:string,data:Record<string,any>):Row{this.check(table);const row={...data,id:data.id||randomUUID(),createdAt:data.createdAt||new Date().toISOString()};const rel=refs[table]||{};const cols=['id',...Object.keys(rel),'data'];this.db.prepare(`INSERT INTO ${table}(${cols.join(',')}) VALUES(${cols.map(()=>'?').join(',')})`).run(row.id,...Object.values(rel).map(key=>row[key]??null),JSON.stringify(row));return row;}
  update(table:string,id:string,patch:Record<string,any>):Row{const before=this.get(table,id);const row={...before,...patch,id,updatedAt:new Date().toISOString()};const rel=refs[table]||{};this.db.prepare(`UPDATE ${table} SET ${[...Object.keys(rel),'data'].map(k=>k+'=?').join(',')} WHERE id=?`).run(...Object.values(rel).map(key=>row[key]??null),JSON.stringify(row),id);return row;}
  tx<T>(fn:()=>T):T{if(this.depth)throw new Error('cannot start a transaction within a transaction');this.db.exec(this.dialect==='postgres'?'BEGIN':'BEGIN IMMEDIATE');this.depth++;try{const result=fn();this.db.exec('COMMIT');return result}catch(e){try{this.db.exec('ROLLBACK')}catch{}throw e}finally{this.depth--}}
+ /** The newest rows first, without reading the whole table (the live activity feed reads audits this way). */
+ recent(table:string,limit:number):Row[]{this.check(table);return (this.db.prepare(`SELECT data FROM ${table} ORDER BY ${this.order} DESC LIMIT ${Math.max(1,Math.min(500,limit|0))}`).all() as any[]).map(x=>JSON.parse(x.data));}
  check(table:string){if(!(tables as readonly string[]).includes(table))throw new Error('Unknown table');}
  close(){this.db.close()}
 }

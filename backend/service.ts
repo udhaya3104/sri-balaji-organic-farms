@@ -9,14 +9,14 @@ import {addExpenses,editExpense,saveExpenseCategories,voidExpense,cashEntry,cash
 import {purchaseOrder,supplierBill,voidBill,paySupplier,applyCredit,reverseSupplierPayment,billBalance,purchasingSnapshot,nextNumber,receivable,refreshOrder} from './purchasing.ts';
 import {mobile,loginId,checkPassword,setPassword,endSessions,canSignIn} from './auth.ts';
 
-export const modules=['dashboard','customers','orders','deliveries','inventory','purchases','suppliers','payments','expenses','follow-ups','whatsapp','campaigns','automations','reports','staff','settings'];
+export const modules=['dashboard','customers','orders','deliveries','inventory','purchases','suppliers','payments','expenses','follow-ups','whatsapp','campaigns','automations','reports','staff','settings','franchises'];
 
 export const roles:Record<string,{view:string[];write:string[]}>={
 
  'Franchise Admin':{view:['dashboard','orders','inventory','customers'],write:['orders','inventory','customers']},
  Owner:{view:modules,write:modules},
 
- 'Sales Manager':{view:modules.filter(x=>!['staff','settings'].includes(x)),write:['customers','orders','follow-ups','whatsapp','campaigns','automations']},
+ 'Sales Manager':{view:modules.filter(x=>!['staff','settings','franchises'].includes(x)),write:['customers','orders','follow-ups','whatsapp','campaigns','automations']},
 
  'Sales Staff':{view:['dashboard','customers','orders','inventory','follow-ups','whatsapp'],write:['customers','orders','follow-ups','whatsapp']},
 
@@ -32,15 +32,20 @@ export const roles:Record<string,{view:string[];write:string[]}>={
 
 };
 
-const actionModule:Record<string,string>={checkout:'orders',dispatchOrder:'deliveries',deliverOrder:'deliveries',subscriptionOrder:'orders',inventoryDoc:'inventory',inventoryRules:'settings',product:'settings',deleteProducts:'settings',restoreProducts:'settings',bulkEditProducts:'settings',warehouse:'settings',driver:'deliveries',reviseOrder:'orders',customer:'customers',customerArchive:'customers',customerRestore:'customers',customerNote:'customers',order:'orders',confirmOrder:'orders',cancelOrder:'orders',purchase:'purchases',purchaseOrder:'purchases',receive:'purchases',bill:'purchases',voidBill:'purchases',paySupplier:'payments',applyCredit:'payments',reverseSupplierPayment:'payments',supplier:'suppliers',supplierPayment:'payments',stock:'inventory',transfer:'inventory',trip:'deliveries',dispatch:'deliveries',completeStop:'deliveries',closeTrip:'deliveries',payment:'payments',allocate:'payments',reversePayment:'payments',reconcile:'payments',expense:'expenses',editExpense:'expenses',expenseCategories:'expenses',voidExpense:'expenses',cashEntry:'payments',cashCount:'payments',voidCashEntry:'payments',task:'follow-ups',taskUpdate:'follow-ups',generateFollowups:'follow-ups',message:'whatsapp',simulateMessage:'whatsapp',campaign:'campaigns',campaignRun:'campaigns',campaignPause:'campaigns',automation:'automations',settings:'settings',staff:'staff',return:'inventory',approveCredit:'payments'};
+const actionModule:Record<string,string>={franchise:'franchises',franchiseMember:'franchises',franchiseSettings:'franchises',franchiseProducts:'franchises',stockRequestDispatch:'franchises',stockRequestDecline:'franchises',stockRequest:'inventory',stockRequestCancel:'inventory',stockRequestReceive:'inventory',checkout:'orders',dispatchOrder:'deliveries',deliverOrder:'deliveries',subscriptionOrder:'orders',inventoryDoc:'inventory',inventoryRules:'settings',product:'settings',deleteProducts:'settings',restoreProducts:'settings',bulkEditProducts:'settings',warehouse:'settings',driver:'deliveries',reviseOrder:'orders',customer:'customers',customerArchive:'customers',customerRestore:'customers',customerNote:'customers',order:'orders',confirmOrder:'orders',cancelOrder:'orders',purchase:'purchases',purchaseOrder:'purchases',receive:'purchases',bill:'purchases',voidBill:'purchases',paySupplier:'payments',applyCredit:'payments',reverseSupplierPayment:'payments',supplier:'suppliers',supplierPayment:'payments',stock:'inventory',transfer:'inventory',trip:'deliveries',dispatch:'deliveries',completeStop:'deliveries',closeTrip:'deliveries',payment:'payments',allocate:'payments',reversePayment:'payments',reconcile:'payments',expense:'expenses',editExpense:'expenses',expenseCategories:'expenses',voidExpense:'expenses',cashEntry:'payments',cashCount:'payments',voidCashEntry:'payments',task:'follow-ups',taskUpdate:'follow-ups',generateFollowups:'follow-ups',message:'whatsapp',simulateMessage:'whatsapp',campaign:'campaigns',campaignRun:'campaigns',campaignPause:'campaigns',automation:'automations',settings:'settings',staff:'staff',return:'inventory',approveCredit:'payments'};
 
 // The owner can switch features on or off for each person; without that, the role decides.
-// Team and Settings stay with the owner.
-export const OWNER_ONLY=['staff','settings'];
+// Team, Settings and Franchises stay with the owner.
+export const OWNER_ONLY=['staff','settings','franchises'];
+/** What a person may open and change. Two limits are added by the server for the request, never stored:
+ *  tenantOff (sections switched off for a whole franchise, and Franchises itself outside Head Office) and
+ *  readOnly (the Head Office owner looking inside a franchise). */
 export function accessOf(user:Row):{view:string[];write:string[]}{
  const base=roles[user.role]||{view:[],write:[]};
- if(user.role==='Owner'||!user.access)return base;
- return user.access;
+ const own=user.role==='Owner'||!user.access?base:user.access;
+ const off:string[]=Array.isArray(user.tenantOff)?user.tenantOff:[];
+ if(!off.length&&!user.readOnly)return own;
+ return {view:own.view.filter(m=>!off.includes(m)),write:user.readOnly?[]:own.write.filter(m=>!off.includes(m))};
 }
 export function cleanAccess(role:string,access:any){
  if(access==null)return null;
@@ -58,6 +63,8 @@ export function can(user:Row,module:string,write=false){return user.active!==fal
 export class Business {
 
  store:Store;
+ /** Extra operations plugged in by the server: franchise management at Head Office, stock requests in a franchise. */
+ hooks:Record<string,(b:Business,actor:Row,p:any)=>Row>={};
 
  constructor(store:Store){this.store=store}
 
@@ -118,6 +125,7 @@ export class Business {
 
  execute(actor:Row,action:string,p:any):Row {
 
+ if(Object.hasOwn(this.hooks,action))return this.hooks[action](this,actor,p);
  const cfg=this.settings();
  if(action==='inventoryDoc')return inventoryDoc(this,actor,p);
  if(action==='inventoryRules')return rules(this.store,p);

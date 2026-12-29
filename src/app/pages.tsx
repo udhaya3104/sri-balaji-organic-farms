@@ -1,4 +1,4 @@
-import {tabPath, purchasePaths, customerPaths, financePaths, teamPaths, type Destination} from './navigation';
+import {tabPath, purchasePaths, customerPaths, financePaths, teamPaths, franchisePaths, type Destination} from './navigation';
 import {units,leadUnits} from './stock-model';
 import {ClientPOS} from './client-pos';
 import {ProductMasters} from './catalogue';
@@ -18,10 +18,14 @@ const FinanceWorkspace=React.lazy(()=>import('./finance').then(m=>({default:m.Fi
 const ProfitLossPage=React.lazy(()=>import('./pnl-report').then(m=>({default:m.ProfitLoss})));
 const TeamWorkspace=React.lazy(()=>import('./team').then(m=>({default:m.Team})));
 const DashboardPage=React.lazy(()=>import('./dashboard').then(m=>({default:m.Dashboard})));
+const FranchiseWorkspace=React.lazy(()=>import('./franchises').then(m=>({default:m.Franchises})));
+const HeadOfficeStockPage=React.lazy(()=>import('./hq-stock').then(m=>({default:m.HeadOfficeStock})));
 export type Props={item:Destination;params:URLSearchParams;w:Workspace;page:string;form:(f:FormRequest)=>void;command:Command;navigate:(page:string,query?:string)=>void;inspect:(type:string,r:RecordData)=>void;filterStatus?:string;from:string;to:string};
 const byId=(rows:RecordData[],id:string)=>rows.find(r=>r.id===id);
 export function WorkspacePage(p:Props) {
  const {item,page,w,navigate}=p;
+ if(item.path==='inventory/head-office')return <React.Suspense fallback={<p role="status">Loading stock requests…</p>}><HeadOfficeStockPage {...p}/></React.Suspense>;
+ if(franchisePaths.includes(item.path))return <React.Suspense fallback={<p role="status">Loading franchises…</p>}><FranchiseWorkspace {...p}/></React.Suspense>;
  if(page==='inventory'||['reports/inventory','reports/wastage','masters/rules','purchases/returns'].includes(item.path))return <React.Suspense fallback={<p role="status">Loading inventory…</p>}><StockWorkspace {...p}/></React.Suspense>;
  if(item.path==='dashboard')return <React.Suspense fallback={<p role="status">Loading dashboard…</p>}><DashboardPage {...p}/></React.Suspense>;
  if(customerPaths.includes(item.path))return <React.Suspense fallback={<p role="status">Loading customers…</p>}><CustomerWorkspace {...p}/></React.Suspense>;

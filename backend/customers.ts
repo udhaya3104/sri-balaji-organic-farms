@@ -26,7 +26,7 @@ export function withinCredit(b:any,c:Row,amount:number){
  return c.creditLimit==null||b.exposure(c.id)+amount<=c.creditLimit;
 }
 
-function nextCode(rows:Row[]){
+export function nextCode(rows:Row[]){
  const used=rows.map(r=>Number(String(r.code||'').match(/^CUS-(\d+)$/)?.[1])).filter(Number.isFinite);
  return 'CUS-'+String(Math.max(0,...used)+1).padStart(3,'0');
 }

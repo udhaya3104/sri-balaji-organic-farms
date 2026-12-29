@@ -1,0 +1,73 @@
+# Franchises
+
+Head Office adds franchises in the **Franchises** menu. Each franchise is a business of its own. It has its own login, its own POS, bills, customers, stock, purchases, money, reports and team. A franchise sees only its own records, never Head Office's or another franchise's. Only Head Office's owner sees the Franchises menu.
+
+The menu has seven pages: **Franchise Overview**, **All Franchises**, **Franchise Performance**, **Stock Requests**, **Live Activity**, **Franchise Team Members** and **Franchise Settings**.
+
+## Adding a franchise
+
+1. **Add franchise**: enter the franchise name, the owner's name, the owner's mobile, the area and a password of at least 8 characters. **More details** holds the address, GSTIN, opening date and notes.
+2. The login ID is made from the name, for example `merchant.annanagar` for "Anna Nagar". You can change it. The start (`merchant.`) is set in Franchise Settings.
+3. The popup shows what to hand over: the website, the login ID and the password, with **Copy login details**. Nothing is sent anywhere, so hand them over yourself.
+4. The franchise owner signs in on the same website with that login ID and password. They are the owner inside their franchise and add their own team in **Team Members**. Each person signs in with their own login, and the owner decides what each person can use.
+
+When a franchise is added, it gets:
+
+- Head Office's products and prices, with no stock;
+- Head Office's expense categories;
+- a customer in Head Office's books called "<name> (Franchise)", which is how Head Office bills it for stock.
+
+## Seeing how each franchise is doing
+
+- **Franchise Overview**: today's bills, money not paid and collected, this month's sales and profit, who signed in today and the last activity, per franchise. It also shows sales by franchise and the live feed.
+- **All Franchises**: the list. Click a franchise to open its page, which shows:
+  - its profit & loss for any period, against the period before;
+  - where the money went (expenses by category) and salaries by person;
+  - month by month;
+  - its team and what each person billed;
+  - its stock requests and what is happening there.
+- **Franchise Performance**: every franchise side by side for a period: bills, net sales, money collected, cost of goods, gross profit, salaries, other expenses, net profit, customer dues and what it owes Head Office. It can be exported.
+
+Salaries are the franchise's expenses under the salaries category, with the person as the sub-category. The expense form offers the team's names there.
+
+## Looking inside a franchise
+
+**Look inside** (on a franchise card or page), or the branch picker at the top, opens that franchise's own screens: dashboard, POS, bills, stock, money and reports. A green bar says which franchise you are in.
+
+It is read only. Nothing can be changed there, and the server refuses any change. **Back to Head Office** returns.
+
+## Stock requests
+
+1. The franchise opens **Inventory → Stock from Head Office → Ask for stock**. It types how many of each product it needs in one sheet (up to 30 products), with an optional needed-by date and note.
+2. Head Office sees it in **Stock Requests → Waiting**. Opening it shows what was asked and what each stock location has. Head Office then:
+   - sets how many to send and the rate (the rate starts from the rule in Franchise Settings);
+   - enters the courier or transport, the tracking/LR number and any courier charges;
+   - clicks **Bill and send**. This makes a credit bill to the franchise, takes the stock out of that location and shows the amount in Receivables.
+3. Head Office can also **Decline** with a reason. The franchise can cancel while nothing has been sent.
+4. The franchise sees it **On the way** with the courier and LR number. When it arrives, it counts what came and clicks **Add to my stock**. The stock goes into its main location with the same batch dates. A supplier bill from Head Office is made for what arrived plus the courier charges.
+5. If something is missing, the franchise enters what came and says what happened. Head Office sees "Some missing" and can give a credit note for the difference.
+
+## Live Activity
+
+Everything that happens in Head Office and every franchise, newest first: bills, payments, expenses, stock, deliveries, stock requests, customers and team changes. It refreshes every 15 seconds while the page is open. Filter it by branch or by kind; sign-ins show only when **Show sign-ins** is ticked.
+
+## Franchise Team Members
+
+Every franchise's team in one list: role, login, whether they can sign in, last sign-in, and billing today and this month. Head Office can set a new password for anyone, or turn someone off. Both are written to that franchise's activity log as done by Head Office.
+
+## Franchise Settings
+
+- **Login IDs start with**: `merchant.` by default.
+- **Price of stock sent to franchises**: franchise rate (from Product Masters), purchase cost or selling price. It only fills in the rate; you can change any rate when sending.
+- **What every franchise can use**: POS, products, stock, customers, money, reports, team and company profile are always on. Deliveries, buying from their own suppliers, suppliers, customer follow-ups and WhatsApp can be switched off for all franchises.
+- **Send products to all franchises**: adds products Head Office created later, and can also update names, photos and prices of the products they have.
+
+## Pausing a franchise
+
+**Pause** (with a reason) signs everyone in that franchise out at once, and nobody there can sign in until **Resume**. Their records stay.
+
+## How it is built
+
+- Each franchise has its own database: in PostgreSQL, a schema `fr_<id>` in the same database (one more connection per franchise); locally, a file `franchises/<id>.sqlite` beside the main database. See `backend/franchise.ts`.
+- One sign-in page serves everyone. The server finds which business a login belongs to, so a login ID, email or mobile can belong to one business only.
+- The nightly backup includes every franchise and checks each restore.

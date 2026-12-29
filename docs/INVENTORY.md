@@ -30,3 +30,6 @@ Migration 3 adds stock documents, evidence files and uniqueness constraints. The
 
 Run npm run check with Node 24. The inventory tests use an isolated database and cover approvals, duplicate submissions, partial transfers, returns, FEFO, Excel validation, franchise boundaries, wastage, recovery and stock reconciliation.
 
+## Stock from Head Office (franchises)
+
+A franchise asks Head Office for stock in Inventory → Stock from Head Office, follows it on the way (courier and LR number) and counts it in when it arrives; it then goes into the franchise's main location with Head Office's bill. See [Franchises](FRANCHISES.md).

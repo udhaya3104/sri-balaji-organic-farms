@@ -56,7 +56,7 @@ Pick the role that matches the job. Each role opens only the screens its people 
 | Accountant | Records payments, expenses and petty cash; sees bills, purchases and reports |
 | Support Staff | Handles follow-ups and WhatsApp messages |
 
-**Roles & Permissions** shows the same list with exactly which screens each role can open and change, and who has each role. Franchise Admin appears only once franchises are set up.
+**Roles & Permissions** shows the same list with exactly which screens each role can open and change, and who has each role. Franchise Admin appears only once franchises are set up. Franchises added in the Franchises menu have their own Team Members page, run by their owner; see [Franchises](FRANCHISES.md).
 
 ## Sample people removed
 

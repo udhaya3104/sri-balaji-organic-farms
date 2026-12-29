@@ -33,7 +33,7 @@ export const ROLE_HELP:Record<string,string>={
 };
 const MODULES:Record<string,string>={dashboard:'Dashboard',orders:'POS & bills',deliveries:'Deliveries',customers:'Customers','follow-ups':'Follow-ups',inventory:'Stock',
  purchases:'Purchases',suppliers:'Suppliers',payments:'Payments & petty cash',expenses:'Expenses',reports:'Reports',whatsapp:'WhatsApp',campaigns:'Campaigns',
- automations:'Automations',staff:'Team',settings:'Settings'};
+ automations:'Automations',staff:'Team',settings:'Settings',franchises:'Franchises'};
 /** Features the owner can switch per person. Team and Settings stay with the owner; everyone sees the dashboard. */
 const FEATURES:[string,string[]][]=[['Sales',['orders','customers','follow-ups','deliveries']],['Stock & buying',['inventory','purchases','suppliers']],
  ['Money',['payments','expenses','reports']],['Messages',['whatsapp','campaigns','automations']]];

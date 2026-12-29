@@ -51,6 +51,10 @@ CREATE TABLE IF NOT EXISTS customer_stage(id TEXT PRIMARY KEY, data TEXT NOT NUL
 
 CREATE TABLE IF NOT EXISTS stock_docs(id TEXT PRIMARY KEY, data TEXT NOT NULL CHECK(json_valid(data)));
 CREATE TABLE IF NOT EXISTS cash_book(id TEXT PRIMARY KEY, data TEXT NOT NULL CHECK(json_valid(data)));
+-- Franchises (Head Office only): the list of franchise businesses and the stock they ask Head Office for.
+-- Each franchise's own records live in a database of their own (backend/franchise.ts).
+CREATE TABLE IF NOT EXISTS franchises(id TEXT PRIMARY KEY, data TEXT NOT NULL CHECK(json_valid(data)));
+CREATE TABLE IF NOT EXISTS stock_requests(id TEXT PRIMARY KEY, data TEXT NOT NULL CHECK(json_valid(data)));
 CREATE UNIQUE INDEX IF NOT EXISTS stock_receipt_ref ON stock_docs(json_extract(data,'$.supplierId'),lower(trim(json_extract(data,'$.invoice')))) WHERE json_extract(data,'$.kind')='Receipt' AND json_extract(data,'$.status')='Posted';
 CREATE TABLE IF NOT EXISTS stock_files(id TEXT PRIMARY KEY, name TEXT NOT NULL, mime TEXT NOT NULL, owner TEXT NOT NULL, bytes BLOB NOT NULL);
 CREATE UNIQUE INDEX IF NOT EXISTS subscription_run ON orders(json_extract(data,'$.subscriptionRun')) WHERE json_extract(data,'$.subscriptionRun') IS NOT NULL;

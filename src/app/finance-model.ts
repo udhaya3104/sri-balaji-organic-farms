@@ -39,6 +39,8 @@ export function vehiclePlates(w:Item):string[]{return (w.drivers||[]).filter((d:
 export function subcategoriesOf(w:Item,category:string):string[]{
  const subs=[...(expenseCategories(w).find(c=>c.name===category)?.subs||[])];
  if(isVehicleCost(category))for(const v of vehiclePlates(w))if(!subs.some(x=>plateKey(x)===plateKey(v)))subs.push(v);
+ // Salaries are entered per person, so Head Office sees each franchise's salaries by name.
+ if(/salar|wage/i.test(category))for(const u of (w.team||[]) as Item[])if(u.active!==false&&u.name&&!subs.some(x=>x.toLowerCase()===String(u.name).toLowerCase()))subs.push(String(u.name));
  return subs;
 }
 /** India time of a stored timestamp, e.g. "4:05 pm". */

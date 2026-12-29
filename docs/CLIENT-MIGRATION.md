@@ -59,7 +59,7 @@ The six original label codes were decoded as strings. All remaining rows lack a 
 
 The build, type check, source hygiene and 38 automated tests passed. Chrome checks covered 320, 390 and 1440 pixel widths, including Orders, Products, Billing, Masters, Dashboard, Inventory, Customers and WhatsApp. Live read checks verified customer search, catalogue-to-cart navigation and zero opening activity. The test draft was saved only in memory.
 
-The app runs on loopback with the existing automatic local login and role selector. Keep it private. WhatsApp remains a simulation. Franchise routes remain placeholders. The brochure supplies no verified branch balances or live franchise transactions. Product-specific pricing, tax and packaging settings require approval where missing. See the [retail comparison](COMPETITOR-ANALYSIS.md).
+The app runs on loopback with the existing automatic local login and role selector. Keep it private. WhatsApp remains a simulation. The brochure supplies no verified branch balances or live franchise transactions. Product-specific pricing, tax and packaging settings require approval where missing. See the [retail comparison](COMPETITOR-ANALYSIS.md).
 
 ## Repeat import and recovery
 
