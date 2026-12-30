@@ -24,6 +24,7 @@ export class PgSync implements Driver{
   private worker:Worker;
   private signal=new Int32Array(new SharedArrayBuffer(4));
   private closed=false;
+  private seq=0;
   constructor(url:string,schema?:string){
     const {port1,port2}=new MessageChannel();
     this.port=port1;
@@ -31,15 +32,25 @@ export class PgSync implements Driver{
     this.worker.unref();
     this.call({op:'ready'},30000);
   }
+  // Each request carries a number and the worker echoes it. A reply that is not this call's own (left over from
+  // a call that gave up waiting) is skipped, so one slow query can never shift every later answer by one.
   private call(msg:any,timeout=60000){
     if(this.closed)throw new Error('Database connection is closed');
+    const id=++this.seq,deadline=Date.now()+timeout;
     Atomics.store(this.signal,0,0);
-    this.port.postMessage(msg);
-    if(Atomics.wait(this.signal,0,0,timeout)==='timed-out')throw new Error('Database did not respond in time');
-    const reply=receiveMessageOnPort(this.port)?.message;
-    if(!reply)throw new Error('Database worker stopped');
-    if(reply.error)throw failure(reply.error);
-    return reply.result;
+    this.port.postMessage({...msg,id});
+    for(;;){
+      const reply=receiveMessageOnPort(this.port)?.message;
+      if(reply){
+        if(reply.id!==id){console.error(JSON.stringify({event:'db_stale_reply',expected:id,got:reply.id??null}));continue}
+        if(reply.error)throw failure(reply.error);
+        return reply.result;
+      }
+      const left=deadline-Date.now();
+      if(left<=0||Atomics.wait(this.signal,0,0,left)==='timed-out')throw new Error('Database did not respond in time');
+      // The worker posts its reply before raising the flag, so after clearing the flag the reply is already readable.
+      Atomics.store(this.signal,0,0);
+    }
   }
   exec(sql:string){this.call({op:'exec',sql})}
   prepare(sql:string):Statement{

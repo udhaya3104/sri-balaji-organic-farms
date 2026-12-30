@@ -54,11 +54,14 @@ async function run(msg:any){
   }
 }
 
-port.on('message',async msg=>{
+// One request at a time, in order, even if the main thread gave up on one and sent the next. Each reply carries
+// its request's number so the main thread can tell a late reply from the one it is waiting for.
+let queue=Promise.resolve();
+port.on('message',msg=>{queue=queue.then(async()=>{
   let reply:any;
-  try{reply={result:await run(msg)}}
-  catch(e:any){reply={error:{message:String(e?.message||e),code:e?.code,constraint:e?.constraint}}}
+  try{reply={id:msg.id,result:await run(msg)}}
+  catch(e:any){reply={id:msg.id,error:{message:String(e?.message||e),code:e?.code,constraint:e?.constraint}}}
   port.postMessage(reply);
   Atomics.store(signal,0,1);
   Atomics.notify(signal,0);
-});
+})});
