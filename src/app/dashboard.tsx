@@ -11,7 +11,7 @@ import {followupRows,waNumber} from './customer-model';
 import './dashboard.css';
 
 type Item=Record<string,any>;
-const PHOTO:Record<number,string>={1:'/farm/egg-white-1.webp',6:'/farm/egg-white-6.webp',30:'/farm/egg-white-30.webp',12:'/farm/egg-quail-12.webp'};
+const PHOTO:Record<number,string>={1:'/farm/photo/white-hen.webp',6:'/farm/photo/white-6.webp',30:'/farm/photo/white-30.webp',12:'/farm/photo/quail-12.webp'};
 const short=(d:string)=>new Date(d+'T12:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short'});
 const compact=(paise:number)=>{const r=paise/100;return r>=10000000?'₹'+(r/10000000).toFixed(1)+' Cr':r>=100000?'₹'+(r/100000).toFixed(1)+' L':r>=1000?'₹'+(r/1000).toFixed(r>=10000?0:1)+'k':'₹'+Math.round(r)};
 

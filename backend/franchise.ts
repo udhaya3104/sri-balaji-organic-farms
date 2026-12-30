@@ -15,6 +15,7 @@ import {checkout,sendOut,phone10} from './checkout.ts';
 import {writeMove,config} from './inventory.ts';
 import {saveCustomer,nextCode} from './customers.ts';
 import {nextNumber} from './purchasing.ts';
+import {useRealPhotos} from './import-client.ts';
 import {roundQty} from '../src/app/stock-model.ts';
 
 export const HQ='main';
@@ -78,6 +79,7 @@ export class Tenants{
  tidy(){
   for(const f of this.list())try{
    const s=this.store(f.id);
+   useRealPhotos(s);
    const used=['stock_docs','bills','supplier_payments','purchases','movements'].some(k=>s.all(k).some(x=>x.supplierId===HQ_SUPPLIER));
    if(!used&&s.all('suppliers').some(x=>x.id===HQ_SUPPLIER))s.tx(()=>s.db.prepare('DELETE FROM suppliers WHERE id=?').run(HQ_SUPPLIER));
    for(const r of this.hq.all('stock_requests').filter(x=>x.franchiseId===f.id&&x.status==='Dispatched'))this.hq.tx(()=>{
@@ -174,8 +176,9 @@ function setUp(t:Tenants,hq:Business,id:string,f:Item){
   s.add('warehouses',{id:'pending',name:'Unassigned • drafts only',active:false});
   s.add('warehouses',{id:'main',name:f.name+' store',area:f.area||f.name,kind:'Store',ownership:'Company',active:true});
   copyProducts(hq.store,s,false);
-  // The one-off clean-ups of the original database (pack photos, sample team) have nothing to do here.
-  for(const v of [4,5])s.db.prepare('INSERT INTO migrations(version,applied_at) VALUES(?,?) ON CONFLICT DO NOTHING').run(v,new Date().toISOString());
+  // The one-off clean-ups of the original database (pack photos, sample team) have nothing to do here: the
+  // products come with Head Office's photos.
+  for(const v of [4,5,6])s.db.prepare('INSERT INTO migrations(version,applied_at) VALUES(?,?) ON CONFLICT DO NOTHING').run(v,new Date().toISOString());
  });
 }
 function setStatus(t:Tenants,b:Business,a:Row,f:Row,p:any){

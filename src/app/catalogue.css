@@ -81,7 +81,27 @@
 .client-pos .cart-desktop {position:sticky;top:85px;align-self:start;max-height:calc(100dvh - 98px);overflow-y:auto;scrollbar-width:thin}
 .client-pos .product-tap {height:auto}
 .client-pos .product-tap:disabled {opacity:.82}
-.client-pos .product-tap .farm-photo {aspect-ratio:2}
+.client-pos .product-tap .farm-photo {aspect-ratio:3/2}
+/* Realistic photos fill their frame; the frame matches their warm studio background */
+.farm-photo.real {background:#f1e6d6}
+.farm-photo.real img {object-fit:cover}
+.cat-detail-head .farm-photo.real img,.master-intro .farm-photo.real img {object-fit:contain}
+/* A photo shows the whole scene (bird and box) in a 3:2 frame wherever there is room */
+.cat-card-head .farm-photo.real {width:150px;height:auto;min-height:0;max-height:none;aspect-ratio:3/2}
+.cat-card .cat-card-head .farm-photo.real img {max-height:none}
+.price-name .farm-photo.real,.client-pos .cart-line .farm-photo.real {aspect-ratio:3/2;width:60px}
+/* Pack badge: how many one tap sells, bold on the photo and in lists */
+.farm-photo {position:relative}
+.pack-tag {display:inline-flex;align-items:baseline;gap:3px;padding:2px 9px 3px 8px;border-radius:999px;color:#fff;font-size:12px;font-weight:800;letter-spacing:.5px;line-height:1.25;white-space:nowrap}
+.pack-tag .pack-n {font-size:17px;font-weight:800;letter-spacing:0}
+.pack-tag.one {background:#2f6b2a}
+.pack-tag.six {background:#a2521b}
+.pack-tag.dozen {background:#6b2c5d}
+.pack-tag.tray {background:#1f5a73}
+.farm-photo>.pack-tag {position:absolute;left:7px;bottom:7px;margin:0;box-shadow:0 1px 4px #00000040,0 0 0 2px #fffaf3}
+.pack-tag.inline {padding:1px 8px 1px 7px;font-size:11px;vertical-align:middle}
+.pack-tag.inline .pack-n {font-size:14px}
+.client-pos .tile-name small {font-weight:700;color:#3b2f24}
 .client-pos .pos-product {display:flex;flex-direction:column;justify-content:space-between}
 .pos-product .pack-picker {margin:0 6px 8px}
 .pos-product .pack-picker button {flex:auto;font-size:12px;padding:5px;min-height:32px}

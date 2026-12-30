@@ -30,10 +30,26 @@ export const priceFor=(v:RecordData,tier:string)=>v[tier]||v.pricePaise;
 // Configured packs sell normally. A pack still awaiting unit or price setup can be
 // billed into a draft at a rate entered in the cart.
 export const sellable=(v:RecordData)=>!!v.active||(['ACTIVE','PENDING'].includes(v.status)&&!v.review);
-// Pack photos drawn by scripts/egg-art.py: one egg, a 6 or 12 carton, the 30-egg box.
-const eggPhotos=['white-1','white-6','white-30','brown-1','brown-6','country-1','country-6','jumbo-1','duck-1','duck-6','quail-1','quail-12','kadaknath-1','sonali-1'].map(k=>`/farm/egg-${k}.webp`);
-export function Photo({product:v}:{product:RecordData}){
- return <span className="farm-photo">{v.image?<img className={/\/farm\/(duck|quail)\.png$/.test(v.image)?"round-photo":""} src={v.image} alt="" loading="lazy"/>:<Package size={42}/>}</span>;
+// Realistic photos: each bird on its nest with its eggs, the boxes and trays with the bird beside them, and the
+// empty paper trays (public/farm/photo). The photo shows whose egg it is; the pack badge shows how many.
+const eggPhotos=['white-hen','white-6','white-30','brown-hen','brown-6','country-hen','country-6','jumbo-hen','duck','duck-6','quail','quail-12',
+ 'kadaknath','sonali','damage-eggs','tray-30','tray-bundle-30','tray-bundle-6'].map(k=>`/farm/photo/${k}.webp`);
+export function Photo({product:v,tag=false}:{product:RecordData,tag?:boolean}){
+ const real=/^\/farm\/photo\//.test(v.image||'');
+ return <span className={'farm-photo'+(real?' real':'')}>{v.image?<img className={/\/farm\/(duck|quail)\.png$/.test(v.image)?"round-photo":""} src={v.image} alt="" loading="lazy"/>:<Package size={42}/>}
+  {tag&&<PackTag product={v}/>}</span>;
+}
+/** How many eggs or pieces one tap sells, as a bold badge: 1 PC, 6 PCS, 12 PCS, 30 PCS. Each size has its own colour
+ *  so a 1 and a 6 never look alike; the number is always written. Nothing when the pack is not set up yet. */
+export function packTag(v:RecordData){
+ const n=Number(v.pack);
+ if(!Number.isInteger(n)||n<1)return null;
+ return {n,word:n===1?'PC':'PCS',tone:n===1?'one':n<=6?'six':n<=12?'dozen':'tray'};
+}
+export function PackTag({product:v,inline=false}:{product:RecordData,inline?:boolean}){
+ const t=packTag(v);
+ if(!t)return inline?<>{displayUnit(v)}</>:null;
+ return <span className={'pack-tag '+t.tone+(inline?' inline':'')} title={displayUnit(v)}><span className="pack-n">{t.n}</span>{t.word}</span>;
 }
 function Stats({stats}){
  return <div className="bill-stats">{stats.map(([label,value,Icon])=><div key={label} className="pos-panel"><span><Icon size={27}/></span><div>{label}<strong>{value}</strong></div></div>)}</div>;
@@ -43,8 +59,8 @@ function pairs(rows:any[][]){
 }
 const tones=['amber','clay','sea','sage','plum'];
 // Products without a photo get a small initials badge instead of an empty picture frame.
-export function Thumb({product:v}:{product:RecordData}){
- if(v.image)return <Photo product={v}/>;
+export function Thumb({product:v,tag=false}:{product:RecordData,tag?:boolean}){
+ if(v.image)return <Photo product={v} tag={tag}/>;
  const name=String(v.family||v.name||'');
  const tone=tones[[...String(v.category||name)].reduce((n,c)=>n+c.charCodeAt(0),0)%tones.length];
  return <span className={'mono-thumb '+tone} aria-hidden>{name.replace(/[^A-Za-z0-9 ]/g,' ').split(/\s+/).filter(Boolean).slice(0,2).map(x=>x[0]).join('').toUpperCase()}</span>;
@@ -122,7 +138,7 @@ export function Catalogue({w,warehouse,tier,products,navigate,command}:{w:Worksp
      <div className="price-row price-head" role="row">{['Product','Category','Pack','Rate','Stock','Status',''].map(h=><span key={h} role="columnheader">{h==='Product'&&edit?<span className="price-name"><SelectAll sel={sel} shown={rows}/>Product</span>:h}</span>)}</div>
      {rows.map(v=><div key={v.id} className="price-row" role="row" onClick={()=>open(v)}>
        <span className="price-name">{edit&&<RowCheck sel={sel} v={v}/>}<Thumb product={v}/><span><b>{v.family||v.name}</b><small>{v.sku?'SKU '+v.sku:'SKU pending'}</small></span></span>
-       <span>{v.category}</span><span>{displayUnit(v)}</span>
+       <span>{v.category}</span><span className="price-pack"><PackTag product={v} inline/></span>
        <span className="price-rate"><b>{rate(v)?rupees(rate(v)):'Rate pending'}</b><small>{perUnit(v,rate(v))}</small></span>
        <span>{warehouse==='pending'||!v.active?'—':Math.floor(stockFor(w,v,warehouse)/(v.conversion||1))}</span>
        <span><span className={'state-chip '+stateClass(state(v))}>{state(v)}</span></span>
@@ -132,7 +148,7 @@ export function Catalogue({w,warehouse,tier,products,navigate,command}:{w:Worksp
     {families.map(group=><section key={group[0].family||group[0].id} className="pos-panel cat-card">
       <div className="cat-card-head"><Thumb product={group[0]}/><div><h2>{group[0].family||group[0].name}</h2><span>{group[0].category}</span></div></div>
       <ul className="cat-prices">{group.map(v=><li key={v.id}><button onClick={()=>open(v)}>
-        <span>{displayUnit(v)}</span><span className="price-rate"><b>{rate(v)?rupees(rate(v)):'Rate pending'}</b><small>{perUnit(v,rate(v))}</small></span>
+        <span className="price-pack"><PackTag product={v} inline/></span><span className="price-rate"><b>{rate(v)?rupees(rate(v)):'Rate pending'}</b><small>{perUnit(v,rate(v))}</small></span>
         <span className={'state-chip '+stateClass(state(v))}>{state(v)}</span></button></li>)}</ul>
     </section>)}
    </div>}

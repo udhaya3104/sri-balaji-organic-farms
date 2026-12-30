@@ -3,7 +3,7 @@ import {ArrowRight,ArrowLeft,ShoppingCart,Store,X,Trash2,Plus,Undo2,History,Laye
 import {Billing} from './billing';
 import {Checkout} from './checkout';
 import {PosDeliveries} from './pos-deliveries';
-import {Catalogue,Thumb,groups,displayUnit,priceFor,stockFor,sellable,stockState,stateClass,tracked} from './catalogue';
+import {Catalogue,Thumb,PackTag,groups,displayUnit,priceFor,stockFor,sellable,stockState,stateClass,tracked} from './catalogue';
 import {PosSearch} from './pos-search';
 import {rateFromInput,inputFromRate} from './pos-model';
 import {rupees,type RecordData,type Workspace} from './types';
@@ -28,7 +28,7 @@ function CartLine({v,qty,rate,list,price,setQty}:{v:RecordData;qty:number;rate:n
  return <div className="cart-item cart-line">
    <Thumb product={v}/>
    <div className="cart-info"><b>{v.family}</b>
-     <span>{displayUnit(v)}{v.category==='Eggs'&&pack>1&&qty>1?' · '+qty*pack+' eggs total':''}{v.active?'':' · setup pending'}</span>
+     <span><PackTag product={v} inline/>{v.category==='Eggs'&&pack>1&&qty>1?' · '+qty*pack+' eggs total':''}{v.active?'':' · setup pending'}</span>
      {list>0&&rate!==list&&<button type="button" className="rate-reset" onClick={()=>{type(null);price()}}>List rate {rupees(list)} · Reset</button>}
    </div>
    <button type="button" className="line-remove" aria-label={'Remove '+v.name} onClick={()=>setQty(0)}><X size={18}/></button>
@@ -186,7 +186,7 @@ export function ClientPOS(p:Props){
           const qty=cart[v.id]||0,price=priceFor(v,tier)||0,state=stockState(w,v,warehouse);
           return <div className={'pos-product'+(qty?' selected':'')+(v.image?'':' compact')} key={v.id}>
             <button className="product-tap" disabled={!sellable(v)||!writable} onClick={()=>add(v)} aria-label={'Add '+v.family+' '+displayUnit(v)}>
-              <Thumb product={v}/>
+              <Thumb product={v} tag/>
               <span className="tile-name"><b>{v.family}</b><small>{displayUnit(v)}</small></span>
               <span className="product-price"><em>{price?rupees(price):'Enter rate'}</em>
                 <span className={'state-chip '+stateClass(state)}>{state==='In stock'?Math.floor(stockFor(w,v,warehouse)/(v.conversion||1))+' in stock':state}</span></span>

@@ -5,7 +5,7 @@ import React,{useMemo,useRef,useState} from 'react';
 import {ShoppingCart,Store,Search,Plus,Truck,ShoppingBag,Banknote,Smartphone,Landmark,NotebookPen,Check,AlertTriangle,
  MessageCircle,ReceiptText,Pencil,Info} from 'lucide-react';
 import {Btn,Modal,money} from './kit';
-import {Thumb,displayUnit} from './catalogue';
+import {Thumb,PackTag,displayUnit} from './catalogue';
 import {waNumber} from './customer-model';
 import {PrintBill} from './print-bill';
 import {dateLabel,type Command,type RecordData,type Workspace} from './types';
@@ -121,7 +121,7 @@ export function Checkout({w,command,form,lines,customerId,setCustomer,warehouse,
 
     <section className="co-box">
      <h3>Items <small>{lines.length} {lines.length===1?'item':'items'}</small></h3>
-     <div className="co-items">{lines.map(l=><div key={l.v.id}><Thumb product={l.v}/><span><b>{l.v.family}</b><small>{displayUnit(l.v)}</small></span>
+     <div className="co-items">{lines.map(l=><div key={l.v.id}><Thumb product={l.v}/><span><b>{l.v.family}</b><small><PackTag product={l.v} inline/></small></span>
       <span className="co-qty">{l.qty} × {money(l.rate)}</span><b>{money(l.qty*l.rate)}</b></div>)}</div>
      {short.length>0&&<div className="iv-error" role="alert"><AlertTriangle/><span>Not enough stock at {location?.name||'this location'}: {short.join('; ')}. Add stock in Inventory or lower the quantity.</span></div>}
      {warehouse==='pending'&&<div className="iv-note"><Info/>No stock location yet. This sale sets up a “Main store” location; rename it in Branch Management.</div>}

@@ -24,7 +24,7 @@ export function saveVariant(store:Store,p:any){
   // Products in Trash do not block a SKU, barcode or variant; restoring checks again.
   const products=store.all('products').filter(x=>!x.deletedAt);
   if(fields.branchId)requireThat(store.get('warehouses',fields.branchId).active!==false,'Choose an active branch');
-  for(const key of ['image','labelImage'])requireThat(!fields[key]||/^\/farm\/[a-z0-9.-]+$/i.test(fields[key]),'Choose a local farm asset');
+  for(const key of ['image','labelImage'])requireThat(!fields[key]||/^\/farm\/(photo\/)?[a-z0-9.-]+$/i.test(fields[key]),'Choose a local farm asset');
   requireThat(!fields.barcode||/^[ -~]{1,64}$/.test(fields.barcode),'Use a printable barcode');
   if(/^\d{13}$/.test(fields.barcode)){
     const checksum=Array.from(String(fields.barcode)).reduce((sum,digit,i)=>sum+Number(digit)*(i%2?3:1),0);

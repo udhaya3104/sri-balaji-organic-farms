@@ -8,11 +8,15 @@ const blank=(v:any)=>v==null||String(v).trim()===''||String(v).trim()==='--'?nul
 const digest=(v:unknown)=>createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const address='2/392 VOC Street, M.A. Nagar, Padianallur, Chennai 600052';
 export const company='SAI BALAJI ORGANIC FARMS';
-/** Each egg pack size has its own photo (scripts/egg-art.py): a single egg, a 6 or 12 carton, the 30-egg box. */
-const packPhotos:Record<string,string>={'7ZANUY46':'white-1',RASFVIVS:'white-6',white30:'white-30',brown6:'brown-6',TCE0KCX:'brown-1',
- G5NYPAH:'duck-1',duck6:'duck-6',J8YOTEM0:'quail-1',JSCCMIPB:'quail-12',K3TX3ZV:'country-1',P41LLFEQ:'country-6',
- GUDLEZ2H:'jumbo-1',G4BHFTD:'kadaknath-1',SB9MBB5:'country-1',EDRYTJU:'sonali-1','3BL3UHSZ':'white-1'};
-export const packPhoto=(id:string)=>packPhotos[id]?`/farm/egg-${packPhotos[id]}.webp`:'';
+/** Each egg product has a realistic photo of the bird that lays it, on its nest with its eggs; a box or tray shows the
+ *  eggs in it with the bird beside them; the empty paper trays have their own (public/farm/photo). */
+const packPhotos:Record<string,string>={'7ZANUY46':'white-hen',RASFVIVS:'white-6',white30:'white-30','3BL3UHSZ':'white-hen',
+ ASBXOYHU:'white-hen',LA3YB0BT:'white-hen',TCE0KCX:'brown-hen',brown6:'brown-6',G5NYPAH:'duck',duck6:'duck-6',
+ J8YOTEM0:'quail',JSCCMIPB:'quail-12','3IO3Y9AC':'quail-12',VF7MP75W:'quail',O6779A4Z:'quail-12',
+ K3TX3ZV:'country-hen',SB9MBB5:'country-hen','7PC8GE6H':'country-hen',U2WCIENX:'country-hen',P41LLFEQ:'country-6',
+ GUDLEZ2H:'jumbo-hen',G4BHFTD:'kadaknath',EDRYTJU:'sonali',Q2L6KI9S:'sonali',DAMAGEEGG:'damage-eggs',
+ ORR2ZLO2:'tray-30',HHKVYE69:'tray-bundle-30','6PCT6IXJ':'tray-bundle-6'};
+export const packPhoto=(id:string)=>packPhotos[id]?`/farm/photo/${packPhotos[id]}.webp`:'';
 const sharedPhotos=['','/farm/white.png','/farm/brown.png','/farm/duck.png','/farm/quail.png','/farm/country.png','/farm/jumbo.png','/farm/kadaknath.png'];
 /** Migration 4: products still showing the shared family photo get their pack photo. A photo chosen by hand is kept. */
 export function usePackPhotos(store:Store){
@@ -21,6 +25,18 @@ export function usePackPhotos(store:Store){
   store.tx(()=>{
     for(const p of store.all('products'))if(packPhoto(p.id)&&sharedPhotos.includes(p.image||'')){store.update('products',p.id,{image:packPhoto(p.id)});changed++}
     store.db.prepare('INSERT INTO migrations(version,applied_at) VALUES(4,?)').run(new Date().toISOString());
+  });
+  return changed;
+}
+/** Migration 6: the drawn egg pictures (and products with none) get the realistic photos. A photo chosen by hand is kept.
+ *  Runs for Head Office and for each franchise's own copy of the products. */
+const drawn=(image:string)=>!image||sharedPhotos.includes(image)||/^\/farm\/egg-[a-z0-9-]+\.webp$/.test(image);
+export function useRealPhotos(store:Store){
+  if(store.db.prepare('SELECT version FROM migrations WHERE version=6').get())return 0;
+  let changed=0;
+  store.tx(()=>{
+    for(const p of store.all('products')){const photo=packPhoto(p.id);if(photo&&p.image!==photo&&drawn(p.image||'')){store.update('products',p.id,{image:photo});changed++}}
+    store.db.prepare('INSERT INTO migrations(version,applied_at) VALUES(6,?)').run(new Date().toISOString());
   });
   return changed;
 }
@@ -46,7 +62,7 @@ export function removeSampleTeam(store:Store){
   return {removed,inactive};
 }
 export function initialize(store:Store){
-  if(store.all('settings').length){usePackPhotos(store);if(store.get('settings','business').mode==='Client records')removeSampleTeam(store);return}
+  if(store.all('settings').length){usePackPhotos(store);useRealPhotos(store);if(store.get('settings','business').mode==='Client records')removeSampleTeam(store);return}
   store.tx(()=>{
     store.add('settings',{id:'business',name:company,owner:'Anandaraj',address,phone:'+91 93610 16665',email:'',
       timezone:'Asia/Kolkata',currency:'INR',traySize:30,quietStart:20,quietEnd:8,mode:'Client records',

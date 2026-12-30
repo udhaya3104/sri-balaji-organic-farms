@@ -49,7 +49,7 @@
 /* Pack sizes */
 .db-sizes ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}
 .db-sizes li{display:grid;grid-template-columns:64px 1fr auto auto;align-items:center;gap:14px;padding:10px 12px;border-radius:13px;background:#faf6ef}
-.db-sizes img{width:64px;height:64px;object-fit:contain;border-radius:12px;background:#fff;padding:4px}
+.db-sizes img{width:64px;height:64px;object-fit:cover;border-radius:12px;background:#f1e6d6}
 .db-sizes li>div{display:grid;gap:3px;min-width:0}
 .db-sizes li b{font-size:15.5px;color:#211911}
 .db-sizes li>div small{color:#7a6e62;font-weight:600;font-size:12.5px}
