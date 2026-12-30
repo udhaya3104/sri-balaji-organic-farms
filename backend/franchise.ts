@@ -309,7 +309,7 @@ function dispatchRequest(t:Tenants,b:Business,a:Row,p:any){
  const charges=integer(p.charges||0,'Courier charges');
  // An ordinary credit bill to the franchise, so the amount shows in Receivables. It is a delivery that leaves at
  // once by courier, so POS → Deliveries shows it on the way, from which store to which franchise, until it is marked delivered.
- const to=[f.address,f.area].filter(Boolean).join(', ')||f.name;
+ const to=place(f.address,f.area)||f.name;
  const sale=checkout(b,a,{customerId:f.customerId,method:'Credit',deliver:true,address:to,deliveryDate:today(),items,warehouseId:p.warehouseId,charges,
   notes:`Stock request ${r.number} for ${f.name} · ${courier}${tracking?' · '+tracking:''}`});
  const from=b.get('warehouses',b.all('order_items').find((i:Row)=>i.orderId===sale.id)!.warehouseId);
@@ -326,6 +326,12 @@ function dispatchRequest(t:Tenants,b:Business,a:Row,p:any){
 }
 /** Loose eggs and boxes of 6 are one stock, so a send that has both is checked as a whole, and the refusal says
  *  what it adds up to. (The bill checks each line again; this only gives the plain answer first.) */
+/** The address with the area added, unless the address already names it ("12 Arcot Road, Porur" + "Porur" is not "Porur, Porur"). */
+export function place(address:unknown,area:unknown){
+ const parts=String(address||'').split(',').map(x=>x.trim()).filter(Boolean),have=new Set(parts.map(x=>x.toLowerCase()));
+ for(const x of String(area||'').split(',').map(x=>x.trim()).filter(Boolean))if(!have.has(x.toLowerCase())){parts.push(x);have.add(x.toLowerCase())}
+ return parts.join(', ');
+}
 function enough(b:Business,lines:Row[],warehouseId:any){
  if(typeof warehouseId!=='string'||!warehouseId||warehouseId==='pending')return;
  const need=new Map<string,{qty:number;parts:string[]}>();

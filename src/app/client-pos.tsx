@@ -135,8 +135,10 @@ export function ClientPOS(p:Props){
    if(sellable(v)){add(v);filter('')}else warn(v.name+' needs configuration or is unavailable.');
  }
  const cartPanel=<section className="pos-cart pos-panel">
-   {draft&&<div className="pending-msg cart-draft">Billing draft {draft.number}. Saving the checkout replaces it. <button type="button" onClick={clear}>Not this draft</button></div>}
-   <div className="cart-title"><h2><ShoppingCart/>Shopping Cart ({lines.length})</h2><button type="button" onClick={clear} disabled={!lines.length}><Trash2 size={16}/>Clear</button></div>
+   {draft&&<div className="pending-msg cart-draft">Billing draft {draft.number}. Saving the checkout replaces it. <button type="button" onClick={clear} disabled={!writable}>Not this draft</button></div>}
+   <div className="cart-title"><h2><ShoppingCart/>Shopping Cart ({lines.length})</h2><button type="button" onClick={clear} disabled={!lines.length||!writable}><Trash2 size={16}/>Clear</button></div>
+   {/* Read only (Head Office looking inside a franchise, or a login that cannot sell): the cart is shown but locked. */}
+   <fieldset className="cart-lock" disabled={!writable}>
    <div className="cart-list">
     {!lines.length&&<div className="pos-empty"><ShoppingCart/>Tap a product to add it. Each pack (1 egg, 6 eggs, 30 eggs) is its own tile.</div>}
     {lines.map(({product:v,qty})=><CartLine key={v.id} v={v} qty={qty} rate={rateOf(v)} list={listRate(v)}
@@ -147,9 +149,10 @@ export function ClientPOS(p:Props){
      <div className="pos-total">Total<span aria-live="polite">{rupees(subtotal)}</span></div>
      {unpriced.length>0&&<div className="pending-msg rate-needed" role="status">Enter a rate for {unpriced.join(', ')}.</div>}
      {setupPending.length>0&&<div className="pending-msg">{setupPending.join(', ')+(setupPending.length===1?' still needs':' still need')+' its unit set in Product Masters before it can be billed.'}</div>}
-     <p className="cart-next">Next: customer, delivery and payment in one step.</p>
+     <p className="cart-next">{writable?'Next: customer, delivery and payment in one step.':'Read only: nothing can be sold or changed here.'}</p>
      <button className="pos-primary" onClick={()=>{show(false);setPick(false);setPaying(true)}} disabled={!lines.length||!writable||missing||unpriced.length>0||setupPending.length>0}>Checkout<ArrowRight size={18}/></button>
    </div>
+   </fieldset>
  </section>;
  return <div className="pos client-pos">
    <div className="pos-title">
@@ -192,7 +195,7 @@ export function ClientPOS(p:Props){
                 <span className={'state-chip '+stateClass(state)}>{state==='In stock'?Math.floor(stockFor(w,v,warehouse)/(v.conversion||1))+' in stock':state}</span></span>
               {v.pack>1&&price>0&&<small className="per-unit">{rupees(Math.round(price/v.pack))} per {v.category==='Eggs'?'egg':'unit'}</small>}
             </button>
-            {!!qty&&<button className="tray-undo" aria-label={'Remove one '+v.name} onClick={()=>setQty(v.id,qty-1)}><Undo2 size={15}/>{qty}</button>}
+            {!!qty&&writable&&<button className="tray-undo" aria-label={'Remove one '+v.name} onClick={()=>setQty(v.id,qty-1)}><Undo2 size={15}/>{qty}</button>}
           </div>;
         })}</div>
       </section>

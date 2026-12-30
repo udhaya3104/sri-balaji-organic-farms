@@ -261,4 +261,5 @@
  body:has(.print-pack) :is(.sidebar,.topbar,.master-list,.master-head,.bill-stats,.cat-controls,.print-pack button,.label-preview) {display:none!important}
  body:has(.print-pack) .print-pack {position:fixed;inset:0 auto auto 0;width:80mm}
 }
-
+/* The cart's lock: a plain wrapper that only disables what is inside it */
+.client-pos .cart-lock {border:0;margin:0;padding:0;min-width:0;display:flex;flex-direction:column;flex:1}

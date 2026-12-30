@@ -5,7 +5,7 @@ import {Store,today,addDays} from '../backend/db.ts';
 import {Business} from '../backend/service.ts';
 import {initialize,importRecords} from '../backend/import-client.ts';
 import {setPassword} from '../backend/auth.ts';
-import {Tenants,describe,copyProducts,slug} from '../backend/franchise.ts';
+import {Tenants,describe,copyProducts,slug,place} from '../backend/franchise.ts';
 import {dump,verifyRestore} from '../backend/backup.ts';
 process.env.NODE_ENV='test';
 const {createApp}=await import('../backend/server.ts');
@@ -295,4 +295,12 @@ test('On PostgreSQL each franchise gets its own schema, found again after a rest
   hq.db.exec(`DROP SCHEMA IF EXISTS "${hqSchema}" CASCADE`);
   hq.close();
  }
+});
+
+test('A delivery address names the area once',()=>{
+ assert.equal(place('12, Arcot Road, Porur','Porur'),'12, Arcot Road, Porur');
+ assert.equal(place('12, Arcot Road, Porur','porur, Chennai'),'12, Arcot Road, Porur, Chennai');
+ assert.equal(place('12, Arcot Road','Porur'),'12, Arcot Road, Porur');
+ assert.equal(place('','Anna Nagar, Chennai'),'Anna Nagar, Chennai');
+ assert.equal(place('',''),'');
 });
