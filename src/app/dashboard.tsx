@@ -43,15 +43,15 @@ function TodayBoard({w,td,cash,navigate}:{w:Item;td:Item;cash:boolean;navigate:(
   <header className="db-today-head"><h2>Today</h2><span>{new Date(w.today+'T12:00:00').toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long'})}</span></header>
   <div className="db-today-tiles">{tiles.map(k=><button type="button" key={k.label} className={'db-tile '+(k.tone||'')} onClick={k.go}>
    <span className="db-tile-icon"><k.Icon/></span><span className="db-tile-label">{k.label}</span><strong>{k.value}</strong>{k.delta}<small>{k.sub}</small></button>)}</div>
-  <div className={'db-row '+(cash?'today':'')}>
-   {cash&&<Panel title="Today's bills: paid or not" sub={td.billed?Math.round(td.paid/td.billed*100)+'% of today\'s billing is paid':'No bills yet today'} className="db-split">
+  <div className="db-row today">
+   <Panel title="Today's bills: paid or not" sub={td.billed?Math.round(td.paid/td.billed*100)+'% of today\'s billing is paid':'No bills yet today'} className="db-split">
     <div className="db-split-body">
      <Donut parts={parts} total={td.billed} format={money} title="Billed today" empty="No bills yet today"/>
      <div className="db-split-side"><PartList parts={parts} total={td.billed} format={money}/>
       {td.earlier>0&&<p className="db-note"><Wallet/>Also taken today for earlier bills: <b>{money(td.earlier)}</b></p>}
       {td.unpaid>0&&<button type="button" className="db-link" onClick={()=>bills('&bill_status=Unpaid')}>See unpaid bills<ArrowRight size={15}/></button>}</div>
     </div>
-   </Panel>}
+   </Panel>
    <Panel title="Orders per day" sub={'Last 14 days · today '+count(td.orders)+' · best day '+count(Math.max(...td.days.map((d:Item)=>d.orders)))} className="db-orders">
     <Columns title="Orders per day, last 14 days" rows={td.days} value={(d:Item)=>d.orders} label={(d:Item)=>dayName(d.date)} format={(n:number)=>count(n)} tip={(n:number)=>count(n)+(n===1?' order':' orders')} accent={(d:Item)=>d.date===w.today}/>
     <Numbers head={['Day','Orders',...(cash?['Billed']:[])]} rows={[...td.days].reverse().map((d:Item)=>[dayName(d.date),count(d.orders),...(cash?[money(d.billed)]:[])])}/>

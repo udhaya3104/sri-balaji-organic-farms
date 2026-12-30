@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {Store,today} from '../backend/db.ts';
 import {Business} from '../backend/service.ts';
 import {initialize,importRecords} from '../backend/import-client.ts';
+import {todayBoard} from '../src/app/dashboard-model.ts';
 import {randomUUID} from 'node:crypto';
 
 // Client-records data, as the live system runs: imported customers and packs, no stock posted yet.
@@ -89,6 +90,20 @@ test('A credit limit covers only what is left unpaid',()=>{
  assert.equal(sale({method:'Credit',overrideReason:'Known shop, pays Friday'}).onCredit,5300);
  const staff={id:'sales',role:'Sales Staff',name:'Counter'};
  assert.throws(()=>sale({method:'Credit',overrideReason:'Please'},staff),/Collect at least/);
+ s.close();
+});
+
+test("Sales staff see today's paid-or-not chart from totals only, never the payments themselves",()=>{
+ const {s,b,sale,owner}=fixture();
+ sale({method:'Cash'});sale({method:'UPI'});sale({method:'Cash',paid:2000});sale({method:'Credit',overrideReason:'Known shop'});
+ const staff={id:'sales',role:'Sales Staff',name:'Counter',active:true};
+ const mine=b.snapshot(staff),boss=b.snapshot(owner);
+ assert.equal(mine.payments.length,0);assert.equal(mine.allocations.length,0);
+ assert.equal(boss.todayPaid,undefined,'the owner works it out from the payments');
+ const seen=todayBoard(mine,mine.today),truth=todayBoard(boss,boss.today);
+ assert.deepEqual(seen.by,{Cash:7300,UPI:5300,Bank:0,Other:0});
+ assert.deepEqual(seen.by,truth.by);
+ assert.equal(seen.billed,truth.billed);assert.equal(seen.unpaid,truth.unpaid);
  s.close();
 });
 

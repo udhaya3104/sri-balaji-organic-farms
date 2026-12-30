@@ -2,6 +2,7 @@ import {consume,restore,finishSale,writeMove,inventoryDoc,receiveWholeOrder,inve
 import {pnlDays} from './pnl.ts';
 import {saveCustomer,archiveCustomer,restoreCustomer,addNote,scheduleFollowup,updateFollowup,withinCredit,isOpen} from './customers.ts';
 import {projectLots,roundQty,total} from '../src/app/stock-model.ts';
+import {todayBoard} from '../src/app/dashboard-model.ts';
 import {saveVariant,checkLocation,inventoryUnit,deleteProducts,restoreProducts,bulkEditProducts} from './catalogue.ts';
 import {Store,DomainError,requireThat,integer,text,today,addDays,type Row,tables} from './db.ts';
 import {checkout,dispatchOrder,deliverOrder,PREPAID,phone10} from './checkout.ts';
@@ -406,6 +407,9 @@ export class Business {
   if(data.users.length){const ready=canSignIn(this.store);data.users=data.users.map((u:Row)=>({...u,signIn:ready.has(u.id)}))}
   // Names on bills, payments and expenses ("billed by"): only the name and role leave the server.
   if(['orders','payments','expenses','reports','staff'].some(view))data.team=this.all('users').map((u:Row)=>({id:u.id,name:u.name,role:u.role,active:u.active!==false}));
+  // Sales staff see today's bills but not the payments themselves. For the dashboard's "paid or not" chart they get
+  // only today's totals by method (Cash, UPI, Bank), worked out exactly as the owner's chart does.
+  if(view('orders')&&!view('payments')&&!view('reports')){const t=todayBoard({invoices:this.all('invoices').map(i=>i.date===data.today?{...i,balance:this.invoiceBalance(i)}:i),payments:this.all('payments'),allocations:this.all('allocations')},data.today,1);data.todayPaid={by:t.by,earlier:t.earlier}}
 
   // Compute the snapshot from one ledger read, independent of catalogue size.
   const inventoryMoves=this.all('movements'),orderItems=new Map(this.all('order_items').map(i=>[i.id,i]));

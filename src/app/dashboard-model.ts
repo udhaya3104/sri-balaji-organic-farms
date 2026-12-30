@@ -146,6 +146,8 @@ export function todayBoard(w:Item,today:string,days=14){
   else if(p.date===today&&(dated.get(a.invoiceId)||today)<today)earlier+=a.amount||0;
  }
  // Anything paid that no payment explains (an old advance, a rounding) shows as Other, so the parts add up to the bills.
+ // Sales staff get no payments, only these totals from the server (todayPaid), so their chart matches the owner's.
+ if(w.todayPaid){Object.assign(by,w.todayPaid.by);earlier=w.todayPaid.earlier||0}
  const explained=Object.values(by).reduce((n,v)=>n+v,0);
  if(paid>explained)by.Other+=paid-explained;
  const orders=(w.orders||[]).filter((o:Item)=>live(o)&&o.date===today).length;
