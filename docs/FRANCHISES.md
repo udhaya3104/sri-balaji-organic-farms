@@ -43,8 +43,8 @@ Asking Head Office for stock is the only thing a franchise does with Head Office
 1. The franchise opens **Inventory → Stock from Head Office → Request stock**. It types how many of each product it needs in one sheet (up to 30 products), with an optional needed-by date and note. That page lists its requests: **Waiting**, **Sent** (with the courier and LR number) and **All**. Opening one only shows it; there is nothing to do there.
 2. Head Office's owner is alerted within about 15 seconds, wherever they are in the app (also while looking inside a franchise): a chime, a **New stock request** popup with **Open** and **Later**, a red count beside Franchises → Stock Requests and a dot on the bell. With the tab in the background, a desktop notification shows too, once the browser has been allowed to show them (it asks on the first click). Browsers play sound only after a click on the page, so the chime may stay silent until then. Each request alerts once per browser.
 3. Opening it shows what was asked and what each stock location has. Head Office then:
-   - sets how many to send, never more than the franchise asked for, nor more than the location has when it counts that stock. A line that is too high turns red and says why. If the location does not count that stock, the screen says so: add the stock in Inventory to have it checked;
-   - sets the rate (it starts from the rule in Franchise Settings);
+   - sets how many to send, never more than the franchise asked for, nor more than the location has when it counts that stock. A line that is too high turns red and says why. If the location does not count that stock, the screen says so: add the stock in Inventory to have it checked. Loose eggs and packs made from them (a box of 6, a tray of 30) are one stock: those lines are marked "Same stock as WHITE EGG", the quantities start so that together they fit, and each line can take only what the others leave. The server checks the send as a whole too, and says what it adds up to;
+   - sets the rate (it starts from the rule in Franchise Settings). A rate that is not below the franchise's own selling price is marked "no margin", and the confirmation repeats it: usually the product has no franchise rate in Product Masters;
    - enters the courier or transport, the tracking/LR number and any courier charges;
    - clicks **Bill and send**. A confirmation popup first lists every product: asked, sending, the difference and the amount. Products sent short or not at all are marked, with a warning that the franchise gets, and is billed for, only what is sent. It also shows the store it goes from, the franchise it goes to, the courier and LR, and the bill total. **Yes, bill and send** makes a credit bill to the franchise and takes the stock out of that location. The amount shows in Receivables. **Go back and change** returns to the sheet.
 4. The send shows in **POS → Deliveries → Dispatched**, marked "Stock to franchise" with the SR number, from the store to the franchise, with the courier and LR. Filter **Stock to franchises** (or search by SR, courier or LR) to follow them, and click **Delivered** when the courier confirms. The request's Sent view shows the same From, To, Courier and delivery status, and has a **See in Deliveries** button.
@@ -62,7 +62,7 @@ Everything that happens in Head Office and every franchise, newest first: bills,
 
 ## Franchise Team Members
 
-Every franchise's team in one list: role, login, whether they can sign in, last sign-in, and billing today and this month. Head Office can set a new password for anyone, or turn someone off. Both are written to that franchise's activity log as done by Head Office.
+Every franchise's team in one list: role, login, whether they can sign in, last sign-in, and billing today and this month. People who are turned off are under **Inactive**. Head Office can set a new password for anyone, or turn someone off or on again (a popup asks first, with an optional reason). Both are written to that franchise's activity log as done by Head Office, with the reason.
 
 ## Franchise Settings
 
@@ -73,7 +73,11 @@ Every franchise's team in one list: role, login, whether they can sign in, last 
 
 ## Pausing a franchise
 
-**Pause** (with a reason) signs everyone in that franchise out at once, and nobody there can sign in until **Resume**. Their records stay.
+**Pause** opens a popup that asks for the reason. It signs everyone in that franchise out at once, and nobody there can sign in until **Resume**. Their records stay.
+
+## Bills
+
+A franchise's bills carry its own name, address, phone and bill numbers. The FSSAI licence printed on them is the one the franchise enters in **Settings → Company Profile → Edit details** (14 digits); until it does, none is printed. Head Office's licence stays on the product labels, where Head Office is the packer.
 
 ## How it is built
 

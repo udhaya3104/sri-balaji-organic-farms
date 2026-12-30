@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {figures,compare,salaryByPerson,transferRate,sendable,requestLabel,requestUnits,ago} from '../src/app/franchise-model.ts';
+import {figures,compare,salaryByPerson,transferRate,sendable,leftFor,sharesStock,startingSend,requestLabel,requestUnits,ago} from '../src/app/franchise-model.ts';
 import {subcategoriesOf} from '../src/app/finance-model.ts';
 
 const month={from:'2026-12-01',to:'2026-12-31'};
@@ -52,6 +52,23 @@ test('What Head Office can send counts whole packs from shared loose stock, and 
  assert.equal(sendable(w,'egg','shop'),null);
  assert.equal(sendable(w,'ghee','main'),0);
  assert.equal(sendable(w,'missing','main'),null);
+});
+
+test('Loose eggs and boxes of 6 in one send share the same stock',()=>{
+ const w={products:[{id:'egg',name:'Egg'},{id:'box6',name:'Box of 6',stockId:'egg',conversion:6},{id:'tray',name:'Tray of 30',stockId:'egg',conversion:30},{id:'ghee',name:'Ghee'}],
+  stock:[{id:'egg',name:'Egg',locations:[{id:'main',tracked:true,available:500}]},{id:'ghee',locations:[{id:'main',tracked:false}]}]};
+ const asked=[{productId:'egg',qty:600},{productId:'box6',qty:10},{productId:'tray',qty:4},{productId:'ghee',qty:3}];
+ // Defaults go line by line: 500 eggs use all of it, so no boxes or trays; uncounted ghee goes as asked.
+ assert.deepEqual(startingSend(w,asked,'main'),[500,0,0,3]);
+ const lines=[{productId:'egg',send:'440'},{productId:'box6',send:'10'},{productId:'tray',send:'0'},{productId:'ghee',send:'3'}];
+ assert.equal(leftFor(w,lines,0,'main'),440);  // 500 less the 60 eggs in the boxes
+ assert.equal(leftFor(w,lines,1,'main'),10);   // 60 eggs left after 440: 10 boxes
+ assert.equal(leftFor(w,lines,2,'main'),0);
+ assert.equal(leftFor(w,lines,3,'main'),null);
+ assert.equal(leftFor(w,[{...lines[0],send:'500'},lines[1]],1,'main'),0);
+ assert.equal(sharesStock(w,lines,1,'main'),true);
+ assert.equal(sharesStock(w,lines,3,'main'),false);
+ assert.equal(sharesStock(w,[lines[0]],0,'main'),false);
 });
 
 test('Stock request words and counts, and how long ago something happened',()=>{

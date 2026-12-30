@@ -7,10 +7,10 @@ import {Building2,Store,Plus,Eye,Pencil,KeyRound,Power,Search,SlidersHorizontal,
 import {type Props} from './pages';
 import {dateLabel,count,initials} from './types';
 import {Grid} from './inventory';
-import {Btn,Modal,Selector,Tabs,Hero,money,tag,usePersist,ExportMenu,gridCols,Head,Empty,Ask} from './kit';
+import {Btn,Modal,Selector,Tabs,Hero,money,tag,usePersist,ExportMenu,gridCols,Head,Empty} from './kit';
 import {PERIODS,periodRange,clock} from './finance-model';
 import {Statement,Months,Uncosted,pct,signed} from './pnl-report';
-import {figures,compare,salaryByPerson,transferRate,sendable,requestLabel,requestUnits,ago,ACTIVITY_KINDS,isSent,isClosed} from './franchise-model';
+import {figures,compare,salaryByPerson,transferRate,sendable,leftFor,sharesStock,startingSend,pool,requestLabel,requestUnits,ago,ACTIVITY_KINDS,isSent,isClosed} from './franchise-model';
 import {apiFetch} from './api';
 import './finance.css';
 import './team-page.css';
@@ -160,7 +160,7 @@ function Detail(ctx:any){
  async function status(why:string){
   setBusy(true);setError('');
   const res=await command('franchise',{id:f.id,status:paused?'Active':'Paused',reason:why});
-  setBusy(false);setAsk(false);if(res?.failed)setError(res.error);
+  setBusy(false);if(res?.failed)setError(res.error);else setAsk(false);
  }
  const teamCols=[['name','Team member',(u:Item)=><div className="cu-person"><Avatar name={u.name}/><div><b>{u.name}</b><small>{u.role}</small></div></div>],
   ['login','Signs in with',(u:Item)=><span className="tm-id">{u.login||'—'}</span>],['lastSignIn','Last signed in',(u:Item)=>u.lastSignIn?when(u.lastSignIn):<span className="cu-muted">Never</span>],
@@ -172,8 +172,9 @@ function Detail(ctx:any){
    {owner&&<Btn icon={KeyRound} onClick={()=>open({type:'member',franchiseId:f.id,userId:owner.id})}>Owner's password</Btn>}
    <Btn icon={Power} onClick={()=>setAsk(true)}>{paused?'Resume':'Pause'}</Btn></Head>
   {error&&<div className="iv-error" role="alert"><AlertTriangle/>{error}</div>}
-  {ask&&<Ask optional={paused} placeholder={paused?'Note (optional)':'Reason (required)'} busy={busy} onCancel={()=>setAsk(false)} confirm={status}
-   label={paused?`Resume ${f.name}? Their team can sign in again.`:`Pause ${f.name}? Everyone there is signed out at once and cannot sign in until you resume. Their records stay.`}/>}
+  {ask&&<ReasonPopup Icon={Power} title={(paused?'Resume ':'Pause ')+f.name+'?'} optional={paused} danger={!paused} busy={busy} error={error} confirmLabel={paused?'Resume':'Pause franchise'}
+   desc={paused?'Their team can sign in again.':'Everyone there is signed out at once and cannot sign in until you resume. Their records stay.'}
+   placeholder={paused?'Note (optional)':'Why it is paused'} back={()=>{setAsk(false);setError('')}} confirm={status}/>}
   <div className="iv-fields pu-figures fr-strip">{[['Status',tag(f.status)],['Login ID',<span key="l" className="tm-id">{f.login}</span>],['Owner',f.person+(f.phone?' · '+phoneText(f.phone):'')],
    ['Area',f.area||'—'],['Opened',dateLabel(f.openedOn)],['Owes Head Office',money(f.owesHeadOffice||0)]].map(([k,v]:any)=><div key={k}>{k}<strong>{v}</strong></div>)}</div>
   <div className="iv-box iv-filter fr-period"><b>Period</b><Period f={p} set={set} w={w}/></div>
@@ -297,8 +298,8 @@ function RequestDialog({ctx,id}:any){
  const start=locations.map((x:Item)=>({id:x.id,n:(r?.lines||[]).reduce((n:number,l:Item)=>n+Math.min(l.qty,sendable(w,l.productId,x.id)??0),0)}))
   .sort((x:Item,y:Item)=>y.n-x.n)[0]?.id||'';
  const [loc,setLoc]=useState(start);
- const [lines,setLines]=useState<Item[]>(()=>(r?.lines||[]).map((l:Item)=>{const can=sendable(w,l.productId,start);
-  return {...l,send:String(can==null?l.qty:Math.min(l.qty,can)),rate:String(transferRate(product(l.productId),rule)/100)}}));
+ const [lines,setLines]=useState<Item[]>(()=>{const first=startingSend(w,r?.lines||[],start);
+  return (r?.lines||[]).map((l:Item,i:number)=>({...l,send:String(first[i]),rate:String(transferRate(product(l.productId),rule)/100)}))});
  const [d,setD]=useState({courier:'',tracking:'',charges:''});
  // Sending and declining each ask in a popup of their own: confirm what goes, or give the reason.
  const [step,setStep]=useState<''|'confirm'|'decline'>(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
@@ -306,15 +307,19 @@ function RequestDialog({ctx,id}:any){
  const couriers=[...new Set<string>((w.stockRequests||[]).map((x:Item)=>x.dispatch?.courier).filter(Boolean))];
  const paise=(v:string)=>Math.round((Number(v)||0)*100);
  const total=sum(lines,l=>(Number(l.send)||0)*paise(l.rate))+paise(d.charges);
- // Never more than they asked for, and never more than this location has (when it counts that stock).
- const most=(l:Item)=>{const can=sendable(w,l.productId,loc);return can==null?l.qty:Math.min(l.qty,can)};
- const tooMany=(l:Item)=>{const n=Number(l.send)||0,can=sendable(w,l.productId,loc);
-  return n>l.qty?`${r.franchise} asked for ${count(l.qty)}`:can!=null&&n>can?`Only ${count(can)} here`:''};
- const over=lines.find(tooMany);
+ // Never more than they asked for, and never more than this location has (when it counts that stock). Lines that
+ // draw on the same stock (loose eggs and boxes of 6) share it: each can take only what the others leave.
+ const most=(i:number)=>{const can=leftFor(w,lines,i,loc);return can==null?lines[i].qty:Math.min(lines[i].qty,can)};
+ const tooMany=(i:number)=>{const l=lines[i],n=Number(l.send)||0,can=leftFor(w,lines,i,loc);
+  return n>l.qty?`${r.franchise} asked for ${count(l.qty)}`:can!=null&&n>can?(sharesStock(w,lines,i,loc)?`Only ${count(can)} left after the other ${pool(w,l.productId,loc)!.name} lines`:`Only ${count(can)} here`):''};
+ const overAt=lines.findIndex((_,i)=>tooMany(i)),over=overAt<0?null:lines[overAt];
+ // A rate not below the franchise's own selling price leaves it nothing to earn (usually no franchise rate in Product Masters).
+ const sell=(l:Item)=>Number(product(l.productId)?.pricePaise)||0;
+ const thin=(l:Item)=>Number(l.send)>0&&sell(l)>0&&paise(l.rate)>=sell(l);
  const uncounted=lines.filter(l=>sendable(w,l.productId,loc)==null);
  const problem=!loc?'Choose where the stock goes out from'
   :lines.some(l=>Number(l.send)<0||!Number.isInteger(Number(l.send)||0))?'Quantities must be whole numbers'
-  :over?`${over.name}: ${tooMany(over)}. ${most(over)?'Send '+count(most(over))+' or fewer.':'Send 0, or choose another location.'}`
+  :over?`${over.name}: ${tooMany(overAt)}. ${most(overAt)?'Send '+count(most(overAt))+' or fewer.':sharesStock(w,lines,overAt,loc)?'Send 0, or fewer of the others.':'Send 0, or choose another location.'}`
   :!lines.some(l=>Number(l.send)>0)?'Enter how many to send'
   :lines.some(l=>Number(l.send)>0&&!(Number(l.rate)>0))?'Enter the rate for each product you send'
   :!d.courier.trim()?'Enter the courier or transport name':'';
@@ -338,7 +343,7 @@ function RequestDialog({ctx,id}:any){
    <Btn primary icon={Truck} disabled={!!problem||busy} title={problem} onClick={()=>{setError('');setStep('confirm')}}>{'Bill and send · '+money(total)}</Btn></>
    :<>{order&&<Btn icon={Truck} onClick={()=>{close();navigate('pos/deliveries')}}>See in Deliveries</Btn>}{r.dispatch?.invoiceId&&<Btn icon={ReceiptText} onClick={()=>{close();navigate('pos/billing','invoice='+r.dispatch.invoiceId)}}>Open bill {r.dispatch.invoiceNumber}</Btn>}<Btn primary icon={Check} onClick={close}>Done</Btn></>}>
   {error&&!step&&<div className="iv-error" role="alert"><AlertTriangle/>{error}</div>}
-  {step==='confirm'&&<ConfirmSend r={r} lines={lines} paise={paise} from={fromName} courier={d.courier.trim()} tracking={d.tracking.trim()} charges={paise(d.charges)}
+  {step==='confirm'&&<ConfirmSend r={r} lines={lines} paise={paise} noMargin={lines.filter(thin).map(l=>l.name)} from={fromName} courier={d.courier.trim()} tracking={d.tracking.trim()} charges={paise(d.charges)}
    total={total} busy={busy} error={error} back={back} send={dispatch}/>}
   {step==='decline'&&<DeclineRequest r={r} busy={busy} error={error} back={back} decline={decline}/>}
   {head}
@@ -348,10 +353,11 @@ function RequestDialog({ctx,id}:any){
    <div className="fin-lines fr-send"><div className="fin-lines-head"><span>Product</span><span>Asked</span><span>Available</span><span>Send</span><span>Rate (₹)</span><span>Amount</span></div>
     {lines.map((l,i)=>{const can=sendable(w,l.productId,loc);const row=(k:string,v:string)=>setLines(lines.map((x,j)=>j===i?{...x,[k]:v}:x));
      return <div key={l.productId}><span><b>{l.name}</b><small>{l.unit}</small></span><span>{count(l.qty)}</span>
-      <span className={can!=null&&can<l.qty?'cu-due':''}>{can==null?'Not counted':count(can)}</span>
-      <span><input type="number" min="0" max={most(l)} step="1" inputMode="numeric" aria-label={'Send '+l.name} value={l.send} aria-invalid={!!tooMany(l)} onChange={e=>row('send',e.target.value)}/>
-       {tooMany(l)&&<small className="fr-neg fr-over">{tooMany(l)}</small>}</span>
-      <span><input type="number" min="0" step="0.01" inputMode="decimal" aria-label={'Rate for '+l.name} value={l.rate} onChange={e=>row('rate',e.target.value)}/></span>
+      <span className={can!=null&&can<l.qty?'cu-due':''}>{can==null?'Not counted':count(can)}{sharesStock(w,lines,i,loc)&&<small className="fr-shared">Same stock as {pool(w,l.productId,loc)!.name}</small>}</span>
+      <span><input type="number" min="0" max={most(i)} step="1" inputMode="numeric" aria-label={'Send '+l.name} value={l.send} aria-invalid={!!tooMany(i)} onChange={e=>row('send',e.target.value)}/>
+       {tooMany(i)&&<small className="fr-neg fr-over">{tooMany(i)}</small>}</span>
+      <span><input type="number" min="0" step="0.01" inputMode="decimal" aria-label={'Rate for '+l.name} value={l.rate} onChange={e=>row('rate',e.target.value)}/>
+       {thin(l)&&<small className="fr-thin">Sells at {money(sell(l))}: no margin for {r.franchise}</small>}</span>
       <strong>{money((Number(l.send)||0)*paise(l.rate))}</strong></div>})}</div>
    <div className="fin-grid">
     <label>Courier or transport<input list="fr-couriers" value={d.courier} maxLength={80} placeholder="e.g. ST Courier, own van" onChange={e=>setD({...d,courier:e.target.value})}/>
@@ -376,7 +382,7 @@ function RequestDialog({ctx,id}:any){
 }
 
 /** Before billing: what goes against what was asked, every line, with the ones that differ marked; from where, to whom, by which courier. */
-function ConfirmSend({r,lines,paise,from,courier,tracking,charges,total,busy,error,back,send}:any){
+function ConfirmSend({r,lines,paise,noMargin=[],from,courier,tracking,charges,total,busy,error,back,send}:any){
  const rows=lines.map((l:Item)=>({...l,n:Number(l.send)||0}));
  const differ=rows.filter((l:Item)=>l.n!==l.qty);
  return <Modal wide Icon={Truck} title={'Send to '+r.franchise+'?'} desc={differ.length?`${differ.length} of ${rows.length} products are not what they asked for`:'Exactly what they asked for'} onClose={back}
@@ -384,12 +390,23 @@ function ConfirmSend({r,lines,paise,from,courier,tracking,charges,total,busy,err
   {error&&<div className="iv-error" role="alert"><AlertTriangle/>{error}</div>}
   {differ.length?<div className="iv-note pl-warn fr-mismatch"><AlertTriangle/><span><b>Not the same as {r.franchise}'s request.</b> {differ.map((l:Item)=>`${l.name}: asked ${count(l.qty)}, sending ${count(l.n)}`).join(' · ')}. They get only what you send, and the bill is only for that.</span></div>
    :<div className="iv-note"><Check/><span>You are sending exactly what {r.franchise} asked for.</span></div>}
+  {noMargin.length>0&&<div className="iv-note pl-warn"><AlertTriangle/><span>{noMargin.join(', ')}: the rate is not below the price {r.franchise} sells at, so they make nothing on {noMargin.length===1?'it':'them'}. Set franchise rates in Product Masters, or change the rate.</span></div>}
   <div className="fin-lines fr-confirm"><div className="fin-lines-head"><span>Product</span><span>Asked</span><span>Sending</span><span>Difference</span><span>Amount</span></div>
    {rows.map((l:Item)=><div key={l.productId} className={l.n!==l.qty?'off':''}><span><b>{l.name}</b><small>{l.unit}</small></span><span>{count(l.qty)}</span><strong>{count(l.n)}</strong>
     <span>{l.n===l.qty?'Same':l.n?count(l.qty-l.n)+' fewer':'Not sending'}</span><strong>{money(l.n*paise(l.rate))}</strong></div>)}
    {charges>0&&<div className="fr-charges"><span>Courier charges</span><span/><span/><span/><strong>{money(charges)}</strong></div>}</div>
   <div className="iv-fields pu-figures">{[['From',from],['To',r.franchise],['Courier',courier+(tracking?' · '+tracking:'')],['Credit bill to '+r.franchise,money(total)]]
    .map(([k,v])=><div key={k}>{k}<strong>{v}</strong></div>)}</div>
+ </Modal>;
+}
+/** A yes-or-no step over a dialog, in a popup of its own, with a reason that is optional or required. */
+function ReasonPopup({Icon,title,desc,confirmLabel,danger=false,optional=true,placeholder,busy,error,back,confirm}:any){
+ const [why,setWhy]=useState('');
+ const ok=optional||!!why.trim();
+ return <Modal Icon={Icon} title={title} desc={desc} onClose={back}
+  actions={<><Btn icon={ArrowLeft} onClick={back}>Go back</Btn><Btn primary className={danger?'fr-danger':undefined} icon={Icon} disabled={!ok||busy} title={ok?'':'Type the reason'} onClick={()=>confirm(why.trim())}>{busy?'Saving…':confirmLabel}</Btn></>}>
+  {error&&<div className="iv-error" role="alert"><AlertTriangle/>{error}</div>}
+  <div className="fin-grid fr-why"><label>{optional?'Reason (optional)':'Reason'}<textarea value={why} maxLength={300} rows={3} autoFocus placeholder={placeholder} onChange={e=>setWhy(e.target.value)}/></label></div>
  </Modal>;
 }
 const DECLINE_REASONS=['Out of stock','Not enough stock right now','Will send with the next lot','Quantity is too high','Product not available'];
@@ -511,14 +528,16 @@ function MemberDialog({ctx,franchiseId,userId}:any){
   setBusy(true);setError('');const res=await command('franchiseMember',{franchiseId,userId,password});setBusy(false);
   if(res?.failed)setError(res.error);else setDone(password);
  }
- async function toggle(){
-  setBusy(true);setError('');const res=await command('franchiseMember',{franchiseId,userId,active:!u.active});setBusy(false);setAsk(false);if(res?.failed)setError(res.error);
+ async function toggle(why:string){
+  setBusy(true);setError('');const res=await command('franchiseMember',{franchiseId,userId,active:!u.active,reason:why});setBusy(false);if(res?.failed)setError(res.error);else setAsk(false);
  }
  const details=`${f.name}\nWebsite: ${window.location.origin}\nLogin ID: ${u.login}\nPassword: ${done}`;
  return <Modal title={u.name} Icon={Users} desc={<span className="pu-sub">{tag(u.active?'Active':'Inactive')} {u.role} · {f.name}</span>} onClose={close}
   actions={<>{u.role!=='Owner'||!u.active?<Btn icon={Power} onClick={()=>setAsk(true)}>{u.active?'Turn off':'Turn on'}</Btn>:null}<Btn icon={X} onClick={close}>Close</Btn></>}>
   {error&&<div className="iv-error" role="alert"><AlertTriangle/>{error}</div>}
-  {ask&&<Ask optional placeholder="Reason (optional)" label={u.active?`Turn ${u.name} off? They are signed out at once and cannot sign in.`:`Turn ${u.name} on again?`} busy={busy} onCancel={()=>setAsk(false)} confirm={toggle}/>}
+  {ask&&<ReasonPopup Icon={Power} title={(u.active?'Turn '+u.name+' off':'Turn '+u.name+' on again')+'?'} danger={u.active} busy={busy} error={error} confirmLabel={u.active?'Turn off':'Turn on'}
+   desc={u.active?'They are signed out at once and cannot sign in until turned on again.':'They can sign in again with their password.'}
+   placeholder="Reason (optional)" back={()=>{setAsk(false);setError('')}} confirm={toggle}/>}
   <div className="iv-fields pu-figures">{[['Signs in with',u.login||'Not added'],['Last signed in',u.lastSignIn?when(u.lastSignIn):'Never'],['Billed today',money(u.todayBilled)],['This month',money(u.monthBilled)]].map(([k,v])=><div key={k}>{k}<strong>{v}</strong></div>)}</div>
   {done?<div className="fin-form tm-done"><p>New password set. Give {u.name} these to sign in; they were signed out everywhere.</p>
    <dl className="tm-login"><dt>Website</dt><dd>{window.location.origin}</dd><dt>Login ID</dt><dd>{u.login}</dd><dt>Password</dt><dd>{done}</dd></dl>

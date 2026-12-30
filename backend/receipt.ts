@@ -22,7 +22,9 @@ export function receiptPage(b:Business,store:Store,i:Row,{paper=80,embed=false}:
  const s=store.get('settings','business');
  const order=b.all('orders').find(o=>o.id===i.orderId);
  const customer=b.all('customers').find(c=>c.id===i.customerId);
- const fssai=s.fssai||b.all('products').find(p=>p.fssai)?.fssai||'';
+ // The seller's FSSAI licence. Head Office's products carry its packing licence, which a franchise's copies keep for
+ // their labels, so a franchise's bill shows only the licence the franchise entered in its business details.
+ const fssai=s.fssai||(s.franchiseId?'':b.all('products').find(p=>p.fssai)?.fssai)||'';
  const by=order?.actorId?b.all('users').find(u=>u.id===order.actorId)?.name:'';
  const items:Row[]=i.items||[];
  const eggs=items.reduce((n,it)=>n+(/egg/i.test(String(it.productName))?it.qty*(it.pack||1):0),0);

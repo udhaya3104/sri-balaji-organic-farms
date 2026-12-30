@@ -198,7 +198,7 @@ function member(t:Tenants,a:Row,p:any){
    if(!p.active&&u.role==='Owner')requireThat(s.all('users').some(x=>x.id!==u.id&&x.role==='Owner'&&x.active!==false),`${u.name} is the franchise's only owner. Pause the franchise instead.`);
    s.update('users',u.id,{active:p.active});
    if(!p.active)endSessions(s,u.id,'inactive');
-   fb.audit(by,p.active?'Turned on by Head Office':'Turned off by Head Office',{id:u.id,name:u.name});
+   fb.audit(by,p.active?'Turned on by Head Office':'Turned off by Head Office',{id:u.id,name:u.name,reason:optional(p.reason,'Reason',300)});
   }
  });
  return {id:u.id,name:u.name,franchiseId:f.id,active:turn?p.active:u.active!==false,passwordReset:!!p.password};
@@ -302,6 +302,7 @@ function dispatchRequest(t:Tenants,b:Business,a:Row,p:any){
  });
  const items=lines.filter((l:Row)=>l.sent>0).map((l:Row)=>({productId:l.productId,qty:l.sent,rate:l.rate}));
  requireThat(items.length,'Enter how many to send');
+ enough(b,lines,p.warehouseId);
  const charges=integer(p.charges||0,'Courier charges');
  // An ordinary credit bill to the franchise, so the amount shows in Receivables. It is a delivery that leaves at
  // once by courier, so POS → Deliveries shows it on the way, from which store to which franchise, until it is marked delivered.
@@ -319,6 +320,24 @@ function dispatchRequest(t:Tenants,b:Business,a:Row,p:any){
  // Last, so a franchise that cannot take the stock leaves Head Office's bill unmade too.
  const delivered=deliver(t,f,lines,dispatch,r.number,a.name);
  return b.update('stock_requests',r.id,{status:'Sent',lines,dispatch,delivered,history:stamp(r,'Sent',a.name,courier+(tracking?' · '+tracking:''))});
+}
+/** Loose eggs and boxes of 6 are one stock, so a send that has both is checked as a whole, and the refusal says
+ *  what it adds up to. (The bill checks each line again; this only gives the plain answer first.) */
+function enough(b:Business,lines:Row[],warehouseId:any){
+ if(typeof warehouseId!=='string'||!warehouseId||warehouseId==='pending')return;
+ const need=new Map<string,{qty:number;parts:string[]}>();
+ for(const l of lines.filter((x:Row)=>x.sent>0)){
+  const prod=b.get('products',l.productId),shared=prod.stockId&&prod.stockId!==prod.id;
+  const stockId=shared?prod.stockId:prod.id,per=shared?Number(prod.conversion)||1:1;
+  const x=need.get(stockId)||{qty:0,parts:[]};
+  x.qty+=l.sent*per;x.parts.push(per>1?`${l.name} ${l.sent} × ${per}`:`${l.name} ${l.sent}`);need.set(stockId,x);
+ }
+ const where=b.get('warehouses',warehouseId);
+ for(const [stockId,x] of need){
+  if(!b.tracked(stockId,where.id))continue;
+  const have=b.stock(stockId,where.id).available,base=b.get('products',stockId);
+  requireThat(have>=x.qty,`${where.name} has ${have} ${base.baseUnit||base.sellingUnit||''} of ${base.name}. This send needs ${x.qty}${x.parts.length>1?' ('+x.parts.join(', ')+')':''}. Send less.`.replace(/  +/g,' '));
+ }
 }
 /** Stock Head Office sends goes straight into the franchise's store, at the billed rate with the courier charges
  *  spread over it, so the franchise's profit & loss carries the right cost. Packs that share loose stock (a box of

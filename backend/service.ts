@@ -349,7 +349,7 @@ export class Business {
 
  if(action==='automation'){requireThat(['order','delivery','payment','reorder'].includes(p.event),'Unknown automation');return this.update('settings','business',{automations:{...cfg.automations,[p.event]:p.enabled===true}})}
 
- if(action==='settings'){return this.update('settings','business',{name:text(p.name,'Company name',120),owner:text(p.owner,'Owner name',100),phone:String(p.phone||''),address:String(p.address||''),email:String(p.email||''),traySize:integer(p.traySize,'Eggs per tray',1),quietStart:boundedHour(p.quietStart??20),quietEnd:boundedHour(p.quietEnd??8),timezone:'Asia/Kolkata',currency:'INR'})}
+ if(action==='settings'){return this.update('settings','business',{name:text(p.name,'Company name',120),owner:text(p.owner,'Owner name',100),phone:String(p.phone||''),address:String(p.address||''),email:String(p.email||''),fssai:licence(p.fssai),traySize:integer(p.traySize,'Eggs per tray',1),quietStart:boundedHour(p.quietStart??20),quietEnd:boundedHour(p.quietEnd??8),timezone:'Asia/Kolkata',currency:'INR'})}
 
  if(action==='staff'){
 
@@ -451,5 +451,7 @@ function validMethod(v:any){requireThat(['Cash','UPI','Bank','Cheque','Other'].i
 
 
 
+/** An FSSAI licence number is 14 digits; empty means none is printed. */
+function licence(v:any){const n=String(v??'').replace(/\s+/g,'');requireThat(!n||/^\d{14}$/.test(n),'The FSSAI licence number has 14 digits');return n}
 function boundedHour(v:any){const n=integer(v,'Quiet hour');requireThat(n<=23,'Quiet hour must be 0–23');return n}
 

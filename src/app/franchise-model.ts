@@ -45,12 +45,44 @@ export function transferRate(p:Item|undefined,rule:string){
 /** How many of a product Head Office can send from a location: packs that share loose stock count whole packs.
  *  null when the location keeps no stock count for it (stock is then not checked). */
 export function sendable(w:Item,productId:string,locationId:string):number|null{
+ const s=pool(w,productId,locationId);
+ return s&&Math.max(0,Math.floor(s.available/s.per));
+}
+/** The stock a product is counted in at a location: a pack that shares loose stock (a box of 6 eggs) is counted
+ *  in the loose item, `per` loose to a pack. null when the location keeps no count for it. */
+export function pool(w:Item,productId:string,locationId:string):{stockId:string;name:string;per:number;available:number}|null{
  const p=(w.products||[]).find((x:Item)=>x.id===productId);
  if(!p)return null;
  const stockId=p.stockId&&p.stockId!==p.id?p.stockId:p.id,per=stockId===p.id?1:Number(p.conversion)||1;
- const at=(w.stock||[]).find((x:Item)=>x.id===stockId)?.locations?.find((l:Item)=>l.id===locationId);
+ const item=(w.stock||[]).find((x:Item)=>x.id===stockId),at=item?.locations?.find((l:Item)=>l.id===locationId);
  if(!at||!at.tracked)return null;
- return Math.max(0,Math.floor((at.available||0)/per));
+ const name=(w.products||[]).find((x:Item)=>x.id===stockId)?.name||item?.name||p.name;
+ return {stockId,name,per,available:at.available||0};
+}
+/** Several lines of one send can draw on the same stock (loose eggs and boxes of 6): how many of line i can still
+ *  go once the other lines have taken theirs (`send`), in line i's units. null when the stock is not counted. */
+export function leftFor(w:Item,lines:Item[],i:number,locationId:string):number|null{
+ const me=pool(w,lines[i].productId,locationId);
+ if(!me)return null;
+ const others=lines.reduce((n:number,l:Item,j:number)=>{if(j===i)return n;const s=pool(w,l.productId,locationId);
+  return s&&s.stockId===me.stockId?n+(Number(l.send)||0)*s.per:n},0);
+ return Math.max(0,Math.floor((me.available-others)/me.per));
+}
+/** Whether another line of this send draws on the same stock as line i. */
+export function sharesStock(w:Item,lines:Item[],i:number,locationId:string){
+ const me=pool(w,lines[i].productId,locationId);
+ return !!me&&lines.some((l:Item,j:number)=>j!==i&&pool(w,l.productId,locationId)?.stockId===me.stockId);
+}
+/** What to send to start with: what was asked, line by line, as far as the stock goes. */
+export function startingSend(w:Item,lines:Item[],locationId:string):number[]{
+ const used=new Map<string,number>();
+ return lines.map((l:Item)=>{
+  const s=pool(w,l.productId,locationId);
+  if(!s)return l.qty;
+  const n=Math.max(0,Math.min(l.qty,Math.floor((s.available-(used.get(s.stockId)||0))/s.per)));
+  used.set(s.stockId,(used.get(s.stockId)||0)+n*s.per);
+  return n;
+ });
 }
 
 /** A request is Requested (waiting for Head Office), Sent (billed, sent and in the franchise's stock) or Declined.

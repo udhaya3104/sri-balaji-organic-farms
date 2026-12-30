@@ -72,6 +72,8 @@
 .fr-send small,.fr-sent small{color:#7d7368;font-size:12px}
 .fr-send input{width:100%;max-width:130px;min-height:38px}
 .fr-send input[aria-invalid=true]{border-color:#b3352b!important;background:#fff1ee!important}
+.iv .fr-send .fr-thin{display:block;font-size:11.5px;font-weight:700;color:#9a5b00;margin-top:3px}
+.iv .fr-send .fr-shared{display:block;font-size:11.5px;font-weight:600;color:#7a6e62;margin-top:2px}
 .iv .fr-send .fr-over{display:block;font-size:12px;font-weight:700;margin-top:4px;color:#b3352b}
 .fr-from{grid-template-columns:minmax(0,320px)!important}
 .fr-steps{list-style:none;margin:4px 0 0;padding:0 0 0 4px;display:flex;flex-direction:column;gap:0}

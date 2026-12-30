@@ -34,8 +34,9 @@ async function server(){
  };
  const signIn=async(login:string,password='Farm@Test99')=>{const r=await call('/api/login',{method:'POST',body:{login,password,force:true}});return {status:r.status,cookie:r.cookie,csrf:r.json.csrf as string,error:r.json.error}};
  const command=(who:{cookie:string;csrf:string},action:string,payload:any)=>call('/api/commands',{method:'POST',body:{action,payload},cookie:who.cookie,csrf:who.csrf});
+ const text=async(path:string,cookie:string)=>(await fetch(base+path,{headers:{Cookie:cookie,'CF-Connecting-IP':`198.51.100.${++ip%250}`}})).text();
  const close=()=>new Promise<void>(r=>{http.close(()=>r());tenants.close();store.close()});
- return {store,b,tenants,warehouseId,call,signIn,command,close};
+ return {store,b,tenants,warehouseId,call,text,signIn,command,close};
 }
 
 test('Login IDs come from the business name',()=>{
@@ -129,6 +130,13 @@ test('Stock request: the franchise only asks; Head Office bills it, sends it by 
   const greedy=await s.command(hq,'stockRequestDispatch',{id:r.id,warehouseId:s.warehouseId,courier:'ST Courier',lines:[{productId:'RASFVIVS',qty:21,rate:6000}]});
   assert.equal(greedy.status,400);assert.match(greedy.json.error,/Velachery asked for 20 Box of WHITE EGG 6Pcs Box/);
 
+  // Loose eggs and boxes of 6 are one stock: the send is checked as a whole, and the refusal says what it adds up to.
+  const hb=new Business(s.store),have=hb.stock('7ZANUY46',s.warehouseId).available;
+  hb.movement('7ZANUY46',s.warehouseId,150-have,'Adjustment','Leave 150 eggs');
+  const short=await s.command(hq,'stockRequestDispatch',{id:r.id,warehouseId:s.warehouseId,courier:'ST Courier',lines:[{productId:'RASFVIVS',qty:20,rate:6000},{productId:'7ZANUY46',qty:60,rate:1000}]});
+  assert.equal(short.status,400);assert.match(short.json.error,/has 150 Piece of WHITE EGG\. This send needs 180 \(WHITE EGG 6Pcs Box 20 × 6, WHITE EGG 60\)\. Send less\./);
+  hb.movement('7ZANUY46',s.warehouseId,have-150,'Adjustment','Put back');
+
   // Head Office sends 18 boxes and 60 eggs at the franchise rates, with ₹200 courier charges.
   const before=new Business(s.store).stock('7ZANUY46',s.warehouseId).onHand;
   const sent=await s.command(hq,'stockRequestDispatch',{id:r.id,warehouseId:s.warehouseId,courier:'ST Courier',tracking:'LR 4521',charges:20000,
@@ -159,6 +167,15 @@ test('Stock request: the franchise only asks; Head Office bills it, sends it by 
   // Selling it carries that cost into the franchise's profit & loss.
   const c=(await s.command(fo,'customer',{name:'Lakshmi Stores',phone:'9000000001'})).json.result;
   assert.equal((await s.command(fo,'checkout',{customerId:c.id,items:[{productId:'RASFVIVS',qty:2,rate:7500}],method:'Cash'})).status,200);
+  // The franchise's bill shows its own FSSAI licence, never the packing licence its copies of Head Office's products carry.
+  s.store.update('products','RASFVIVS',{fssai:'12424023001453'});fs.update('products','RASFVIVS',{fssai:'12424023001453'});
+  const slip=()=>s.text('/api/invoices/'+fs.all('invoices').at(-1)!.id+'/print',fo.cookie);
+  assert.doesNotMatch(await slip(),/FSSAI/);
+  const details={name:'Velachery',owner:'Selvi',phone:'',address:'',email:'',traySize:30,quietStart:20,quietEnd:8};
+  assert.equal((await s.command(fo,'settings',{...details,fssai:'12345'})).status,400);
+  assert.equal((await s.command(fo,'settings',{...details,fssai:'2233 4455 6677 88'})).status,200);
+  assert.match(await slip(),/FSSAI Lic\. No\. 22334455667788/);
+  assert.match(await s.text('/api/invoices/'+d.dispatch.invoiceId+'/print',hq.cookie),/FSSAI Lic\. No\. 12424023001453/,'Head Office still prints the licence on its labels');
   const board=(await s.call('/api/workspace?page=franchises',{cookie:hq.cookie})).json.franchiseBoard;
   assert.equal(board[0].pnl.find((x:any)=>x.date===today()).cogs,12*moves[0].costPaise);
   const feed=(await s.call('/api/franchises/activity',{cookie:hq.cookie})).json.items;
