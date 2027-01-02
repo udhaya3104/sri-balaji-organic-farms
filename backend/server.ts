@@ -15,6 +15,7 @@ import {initialize,importRecords,readProducts} from './import-client.ts';
 import {receiptPage} from './receipt.ts';
 import {purgeTrash} from './catalogue.ts';
 import {Tenants,HQ,franchiseConfig,hqFranchiseData,franchiseData,hqCatalogue,activity,waiting} from './franchise.ts';
+import {dailyReminders} from './whatsapp-auto.ts';
 import {webhookRoutes,pump} from './whatsapp.ts';
 import {whatsappRoutes} from './whatsapp-routes.ts';
 type Options={demo?:boolean;origins?:string[];ipHeader?:string;apiOnly?:boolean;files?:Bucket|null;backup?:()=>Promise<BackupResult>;restoreToken?:string;tenants?:Tenants};
@@ -238,5 +239,6 @@ if(process.env.NODE_ENV!=='test'){
  },60000);timer.unref();
  // WhatsApp's sending line: messages waiting (new, or to try again after a hiccup) go out every few seconds.
  const sender=setInterval(()=>{pump(store,files).catch(e=>console.error(JSON.stringify({event:'whatsapp_pump_failed',message:(e as Error).message})))},5000);sender.unref();
- for(const sig of ['SIGINT','SIGTERM'])process.on(sig,()=>{clearInterval(timer);clearInterval(sender);server.close(()=>{tenants.close();store.close();process.exit(0)})});
+ const reminders=setInterval(()=>{try{if(dailyReminders(store,tenants))pump(store,files).catch(()=>{})}catch(e){console.error(JSON.stringify({event:'whatsapp_reminders_failed',message:(e as Error).message}))}},60000);reminders.unref();
+ for(const sig of ['SIGINT','SIGTERM'])process.on(sig,()=>{clearInterval(timer);clearInterval(sender);clearInterval(reminders);server.close(()=>{tenants.close();store.close();process.exit(0)})});
 }

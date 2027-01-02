@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID,createHmac} from 'node:crypto';
 import {Store} from '../backend/db.ts';
-import {initialize} from '../backend/import-client.ts';
+import {initialize,importRecords} from '../backend/import-client.ts';
 import {setPassword} from '../backend/auth.ts';
 import {Tenants} from '../backend/franchise.ts';
 import {useNetwork,seal,unseal,waNumber,pump,windowOpen} from '../backend/whatsapp.ts';
@@ -49,7 +49,7 @@ async function server(){
  const signIn=async(login:string,password='Farm@Test99')=>{const r=await call('/api/login',{method:'POST',body:{login,password,force:true}});return {cookie:r.cookie,csrf:r.json.csrf as string}};
  // Meta's webhook call, signed like Meta signs it.
  const hook=(payload:any,secret=SECRET)=>{const raw=JSON.stringify(payload);return call('/api/whatsapp/webhook',{method:'POST',body:raw,headers:{'X-Hub-Signature-256':'sha256='+createHmac('sha256',secret).update(raw).digest('hex')}})};
- const close=()=>new Promise<void>(r=>{http.close(()=>r());tenants.close();store.close()});
+ const close=async()=>{await new Promise(r=>setTimeout(r,20));await pump(store).catch(()=>{});await new Promise<void>(r=>{http.close(()=>r());tenants.close();store.close()})};
  return {store,tenants,call,signIn,hook,close};
 }
 const change=(field:string,value:any)=>({object:'whatsapp_business_account',entry:[{id:WABA,changes:[{field,value}]}]});
@@ -305,5 +305,64 @@ test('Bulk messages: only customers who agreed, each from their own outlet; paus
   assert.equal(afterQuiet(s.store,'2027-01-02T17:00:00.000Z'),'2027-01-03T02:30:00.000Z');
   assert.equal(afterQuiet(s.store,'2027-01-02T05:00:00.000Z'),'2027-01-02T05:00:00.000Z');
   assert.equal(afterQuiet(s.store,'2027-01-02T20:00:00.000Z'),'2027-01-03T02:30:00.000Z','1:30 am waits for the same morning');
+ }finally{await s.close()}
+});
+
+test('Automatic messages: the bill after a counter sale, not twice; nothing without consent; reminders once a day',async()=>{
+ const s=await server();
+ try{
+  const hq=await s.signIn('9876543210');
+  assert.equal((await s.call('/api/whatsapp/config',{method:'POST',cookie:hq.cookie,csrf:hq.csrf,body:{wabaId:WABA,phoneNumberId:PHONE_ID,accessToken:TOKEN,appSecret:SECRET}})).status,200);
+  const tpl=(id:string,name:string,category:string,text:string)=>s.store.add('wa_templates',{id,name,language:'en',status:'APPROVED',category,format:'NAMED',components:[{type:'BODY',text}]});
+  tpl('t-bill','bill_ready','UTILITY','Hello {{customer_name}}, thank you for shopping with {{outlet_name}}. Bill no: {{bill_no}} Items: {{items}} Total: ₹{{amount}}. Call {{outlet_phone}}.');
+  tpl('t-pay','payment_reminder','UTILITY','Hi {{customer_name}}, ₹{{amount}} is pending for bill {{bill_no}} at {{outlet_name}}. Call {{outlet_phone}} please.');
+  tpl('t-mk','weekly_offer','MARKETING','Hi {{customer_name}}, a fresh offer this week for you.');
+  const post=(body:any)=>s.call('/api/whatsapp/automations',{method:'POST',cookie:hq.cookie,csrf:hq.csrf,body});
+  const view=(await s.call('/api/whatsapp/automations',{cookie:hq.cookie})).json;
+  const bill=view.automations.find((a:any)=>a.key==='bill');
+  assert.equal(bill.suggested.templateId,'t-bill','the ready-made bill template is suggested');
+  assert.deepEqual(bill.suggested.input.body,{customer_name:'@name',outlet_name:'@outlet',bill_no:'@billNo',items:'@items',amount:'@amount',outlet_phone:'@outletPhone'});
+  assert.match((await post({key:'bill',on:true,templateId:'t-mk',input:{body:{customer_name:'@name'}}})).json.error,/Utility/,'a bill never goes as a marketing template');
+  assert.match((await post({key:'bill',on:true,templateId:'t-bill',input:{body:{customer_name:'@name'}}})).json.error,/Fill in/,'every blank needs a detail or words');
+  assert.equal((await post({key:'bill',on:true,templateId:'t-bill',input:bill.suggested.input})).status,200);
+
+  // A counter sale to a customer who agreed.
+  s.store.tx(()=>importRecords(s.store,[{name:'WHITE EGG',productId:'7ZANUY46',price:5.3,category:'Eggs',status:'ACTIVE',stockQuantity:100}],[{row:6,phone:'9000000000',raw:['Test Shop','9000000000',10,100,5,90]}]));
+  s.store.update('customers','client-6',{consent:true});
+  const wh=(await s.call('/api/commands',{method:'POST',cookie:hq.cookie,csrf:hq.csrf,body:{action:'warehouse',payload:{name:'Farm',area:'Farm'}}})).json.result.id;
+  const sell=(method='Cash')=>s.call('/api/commands',{method:'POST',cookie:hq.cookie,csrf:hq.csrf,body:{action:'checkout',payload:{customerId:'client-6',warehouseId:wh,items:[{productId:'7ZANUY46',qty:10,rate:530}],method}}});
+  const settle=()=>new Promise(r=>setTimeout(r,30));
+  const sale=await sell();assert.equal(sale.status,200,sale.json.error);await settle();
+  const autos=()=>s.store.all('wa_messages').filter(m=>m.source==='auto');
+  assert.equal(autos().length,1,'one bill; the counter payment does not send a second message');
+  assert.match(autos()[0].body,/Hello Test Shop, thank you for shopping with .+\. Bill no: \S+ Items: 10 × WHITE EGG Total: ₹53\./);
+  assert.equal(autos()[0].outlet,'main');
+  const orderId=sale.json.result.id;
+  let st=(await s.call('/api/whatsapp/bill/'+orderId,{cookie:hq.cookie})).json;
+  assert.equal(st.auto,true);assert.ok(st.message);
+  assert.equal((await s.call('/api/whatsapp/bill/'+orderId,{method:'POST',cookie:hq.cookie,csrf:hq.csrf})).status,200);
+  assert.equal(autos().length,1,'the cashier\'s button does not send the same bill twice');
+
+  // No consent, no automatic message.
+  s.store.update('customers','client-6',{consent:false});
+  assert.equal((await sell()).status,200);await settle();
+  assert.equal(autos().length,1);
+
+  // Payment pending: ten days after a credit bill, reminded once at the chosen hour (imported customers start with reminders paused).
+  s.store.update('customers','client-6',{consent:true,paused:true});
+  const credit=await sell('Credit');assert.equal(credit.status,200,credit.json.error);await settle();
+  const inv=s.store.all('invoices').find(i=>i.orderId===credit.json.result.id)!;
+  const pay=view.automations.find((a:any)=>a.key==='paymentReminder');
+  assert.equal((await post({key:'paymentReminder',on:true,templateId:'t-pay',input:pay.suggested.input})).status,200);
+  assert.equal((await post({reminderHour:10,overdueDays:7})).status,200);
+  const {dailyReminders}=await import('../backend/whatsapp-auto.ts');
+  const d=new Date(Date.now()+10*86400000),at=(h:number)=>new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate(),h,40));// India time = UTC + 5:30
+  assert.equal(dailyReminders(s.store,s.tenants,at(4)),0,'paused reminders: nothing');
+  s.store.update('wa_config','main',{remindedOn:''});s.store.update('customers','client-6',{paused:false});
+  assert.equal(dailyReminders(s.store,s.tenants,at(3)),0,'9:10 am: not yet');
+  assert.equal(dailyReminders(s.store,s.tenants,at(4)),1,'10:10 am: sent');
+  assert.equal(dailyReminders(s.store,s.tenants,at(4)),0,'once a day');
+  const rem=autos().find(m=>m.ref?.automation==='paymentReminder')!;
+  assert.match(rem.body,new RegExp(`Hi Test Shop, ₹53 is pending for bill ${inv.number}`));
  }finally{await s.close()}
 });

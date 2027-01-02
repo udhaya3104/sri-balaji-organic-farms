@@ -8,6 +8,7 @@ import {Btn,Modal,money} from './kit';
 import {Thumb,PackTag,displayUnit} from './catalogue';
 import {waNumber} from './customer-model';
 import {PrintBill} from './print-bill';
+import {WaBill} from './wa-bill';
 import {dateLabel,type Command,type RecordData,type Workspace} from './types';
 import './checkout.css';
 
@@ -192,7 +193,7 @@ function Success({w,done,onClose}:{w:Workspace;done:{order:RecordData;lines:Chec
   `Total ${money(o.amount)}`,o.paidNow?`Paid ${money(o.paidNow)} (${o.payMethod})`:'',o.onCredit?`On credit ${money(o.onCredit)}`:'',`Thank you!`].filter(Boolean).join('\n');
  return <Modal title="Bill saved" Icon={ReceiptText} desc={`${o.invoiceNumber} · ${o.number}`} onClose={onClose}
   actions={<><PrintBill invoiceId={o.invoiceId}/>
-   {c.phone&&<a className="iv-btn" href={`https://wa.me/${waNumber(c.phone)}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer"><MessageCircle size={18}/> WhatsApp</a>}
+   <WaBill w={w} orderId={o.id} fallback={c.phone?<a className="iv-btn" href={`https://wa.me/${waNumber(c.phone)}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer"><MessageCircle size={18}/> WhatsApp</a>:null}/>
    <Btn primary icon={Plus} onClick={onClose}>New sale</Btn></>}>
   <div className="co co-done co-narrow">
    <div className="co-tick"><Check/></div>

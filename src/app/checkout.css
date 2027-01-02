@@ -151,3 +151,7 @@
 .cart-next{margin:2px 0 0;font-size:13px;color:#7a6e62;text-align:center}
 .cart-draft{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
 .cart-draft button{background:none;border:0;padding:0;color:#17521f;font-weight:700;text-decoration:underline;cursor:pointer}
+.co-wa{display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:14px;border-radius:999px;padding:7px 12px;background:#fff1d9;color:#7a4b0c}
+.co-wa.sent,.co-wa.accepted,.co-wa.delivered{background:#e3f3e6;color:#1d6b35}
+.co-wa.read{background:#1f8a44;color:#fff}
+.co-wa.failed{background:#fde4dd;color:#9a2a12}

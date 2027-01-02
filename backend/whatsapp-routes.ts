@@ -5,6 +5,7 @@ import {type Store,requireThat,today,type Row} from './db.ts';
 import {HQ,type Tenants} from './franchise.ts';
 import {can} from './service.ts';
 import {type Bucket} from './object-store.ts';
+import {AUTOMATIONS,autoConfig,reminderConfig,saveAutomation,guessInput,sendBill,billStatus,startAutomations} from './whatsapp-auto.ts';
 import {audience,estimate,startBulk,bulkAction,bulkList,agreeAll,type Audience} from './whatsapp-bulk.ts';
 import {configView,saveConfig,renewVerifyToken,checkConnection,syncTemplates,outlets,publicBase,enqueue,pump,waConfig,ready,
  windowOpen,showNumber,chatOf,ensureChat,waNumber,keepMedia,readMedia,logEvent,MEDIA_LIMIT,DEFAULT_RATES,buildTemplate,templateNeeds,createTemplate,deleteTemplate,TEMPLATE_LANGUAGES,type Outgoing} from './whatsapp.ts';
@@ -177,6 +178,20 @@ export function whatsappRoutes(app:express.Express,store:Store,tenants:Tenants,f
   store.update('wa_bulk',bulk.id,{home:sc.home});tenants.business(sc.home).audit(req.actor,'WhatsApp bulk message',{id:bulk.id,name:bulk.name,total:bulk.total});send();return {bulk}});
  route('post','/api/whatsapp/bulk/:id/:action',req=>{const sc=scopeOf(req);requireThat(sc.write&&can(req.actor,'campaigns',true),'Read only',403);const b=store.get('wa_bulk',String(req.params.id));
   requireThat(sc.all||b.home===sc.home,'Not yours',403);const r=bulkAction(store,b.id,String(req.params.action));send();return {bulk:r}});
+
+ // ── Automatic messages (Head Office's owner sets them for every outlet) ──
+ startAutomations(store,tenants,send);
+ const autoView=(req:any)=>{const cfg=autoConfig(store),approved:Row[]=store.all('wa_templates').filter(t=>t.status==='APPROVED').map(t=>({...t,needs:templateNeeds(t)}));
+  return {automations:AUTOMATIONS.map(a=>({...a,config:cfg[a.key]||{on:false,templateId:'',input:{}},
+   suggested:(()=>{const t=approved.find(x=>x.name===a.starter)||null;return t?{templateId:t.id,input:guessInput(t.needs.body.vars,a.fields)}:null})()})),
+   reminders:reminderConfig(store),templates:approved,canEdit:req.ctx.tenant===HQ&&req.ctx.homeUser.role==='Owner'&&!req.ctx.viewing,connected:ready(waConfig(store))}};
+ route('get','/api/whatsapp/automations',req=>{scopeOf(req);return autoView(req)});
+ route('post','/api/whatsapp/automations',req=>{hqOwner(req,true);saveAutomation(store,req.body||{});
+  b().audit(req.actor,'WhatsApp automatic message changed',{id:'whatsapp-auto',key:String(req.body?.key||'reminders'),on:req.body?.on===true});return autoView(req)});
+ // The bill of one sale: its WhatsApp status, and the cashier's "Send on WhatsApp".
+ route('get','/api/whatsapp/bill/:orderId',req=>{scopeOf(req);return billStatus(store,req.ctx.tenant,String(req.params.orderId))});
+ route('post','/api/whatsapp/bill/:orderId',req=>{const sc=scopeOf(req);requireThat(sc.write,'Read only',403);
+  const m=sendBill(store,tenants,tenants.business(req.ctx.tenant),req.ctx.tenant,String(req.params.orderId));send();return {...billStatus(store,req.ctx.tenant,String(req.params.orderId)),queued:m.id}});
 
  // ── Templates ──
  route('get','/api/whatsapp/templates',req=>{const sc=scopeOf(req);const cfg=waConfig(store);

@@ -14,13 +14,14 @@ import './whatsapp.css';
 
 const Inbox=React.lazy(()=>import('./wa-inbox').then(m=>({default:m.WaInbox})));
 const Usage=React.lazy(()=>import('./wa-usage').then(m=>({default:m.WaUsage})));
+const Automations=React.lazy(()=>import('./wa-automations').then(m=>({default:m.WaAutomations})));
 const Bulk=React.lazy(()=>import('./wa-bulk').then(m=>({default:m.WaBulk})));
 const Templates=React.lazy(()=>import('./wa-templates').then(m=>({default:m.WaTemplates})));
 
-export const whatsappPaths=['whatsapp/inbox','whatsapp/templates','whatsapp/campaigns','whatsapp/usage','whatsapp/logs','whatsapp/settings','settings/whatsapp'];
+export const whatsappPaths=['whatsapp/inbox','whatsapp/templates','whatsapp/campaigns','whatsapp/automations','whatsapp/usage','whatsapp/logs','whatsapp/settings','settings/whatsapp'];
 export function WhatsApp(p:Props){
  const path=p.item.path;
- const View:React.ComponentType<Props>=path==='whatsapp/inbox'?Inbox:path==='whatsapp/templates'?Templates:path==='whatsapp/campaigns'?Bulk:path==='whatsapp/usage'?Usage:path==='whatsapp/logs'?Logs:Settings;
+ const View:React.ComponentType<Props>=path==='whatsapp/inbox'?Inbox:path==='whatsapp/templates'?Templates:path==='whatsapp/campaigns'?Bulk:path==='whatsapp/automations'?Automations:path==='whatsapp/usage'?Usage:path==='whatsapp/logs'?Logs:Settings;
  return <div className="iv pu cu fin tm fr wa"><React.Suspense fallback={<p role="status">Loading WhatsApp…</p>}><View {...p}/></React.Suspense></div>;
 }
 

@@ -8,9 +8,11 @@ import {fileUrl,type Item} from './wa-api';
 
 export const AUTO_FIELDS=[['@name','Customer\'s name'],['@person','Contact person'],['@outlet','Outlet name'],['@outletPhone','Outlet phone'],['@area','Customer\'s area']];
 /** Blanks with these names fill in by themselves for each customer in a bulk send. */
-const AUTO_BY_NAME:Record<string,string>={customer_name:'@name',name:'@name',contact_person:'@person',person:'@person',outlet_name:'@outlet',outlet:'@outlet',outlet_phone:'@outletPhone',area:'@area'};
-export function autoInput(t:Item|undefined):Item{
- if(!t)return {};const body=Object.fromEntries((t.needs?.body?.vars||[]).filter((k:string)=>AUTO_BY_NAME[k]).map((k:string)=>[k,AUTO_BY_NAME[k]]));
+const AUTO_BY_NAME:Record<string,string>={customer_name:'@name',name:'@name',contact_person:'@person',person:'@person',outlet_name:'@outlet',outlet:'@outlet',outlet_phone:'@outletPhone',area:'@area',
+ order_no:'@orderNo',bill_no:'@billNo',amount:'@amount',items:'@items',delivery_date:'@deliveryDate',vehicle:'@vehicle',reference:'@reference',paid:'@paid',owes:'@owes'};
+export function autoInput(t:Item|undefined,fields:string[][]=AUTO_FIELDS):Item{
+ const ok=new Set(fields.map(f=>f[0]));
+ if(!t)return {};const body=Object.fromEntries((t.needs?.body?.vars||[]).filter((k:string)=>ok.has(AUTO_BY_NAME[k])).map((k:string)=>[k,AUTO_BY_NAME[k]]));
  return Object.keys(body).length?{body}:{};
 }
 const label=(t:Item)=>`${t.name} · ${t.language}`;
@@ -34,12 +36,12 @@ export function TemplatePreview({t,input,auto}:{t:Item;input:Item;auto?:Record<s
  </div></div>;
 }
 
-export function TemplateForm({templates,value,change,auto,preview=true}:{templates:Item[];value:TemplateValue;change:(v:TemplateValue)=>void;auto?:boolean;preview?:boolean}){
- const approved=templates.filter(t=>t.status==='APPROVED');
+export function TemplateForm({templates,value,change,auto,preview=true,fields=AUTO_FIELDS,category}:{templates:Item[];value:TemplateValue;change:(v:TemplateValue)=>void;auto?:boolean;preview?:boolean;fields?:string[][];category?:string}){
+ const approved=templates.filter(t=>t.status==='APPROVED'&&(!category||category==='MARKETING'||t.category!=='MARKETING'));
  const t=approved.find(x=>x.id===value.templateId);
  const [uploading,setUploading]=useState(false),[error,setError]=useState('');
  const input=value.input||{},set=(patch:Item)=>change({...value,input:{...input,...patch}});
- const autoNames=useMemo(()=>Object.fromEntries(AUTO_FIELDS),[]);
+ const autoNames=useMemo(()=>Object.fromEntries(fields),[fields]);
  async function upload(file:File){
   setUploading(true);setError('');
   try{
@@ -53,11 +55,11 @@ export function TemplateForm({templates,value,change,auto,preview=true}:{templat
   const put=(x:string)=>group==='header'?set({header:{...input.header,text:{...vals,[key]:x}}}):set({[group]:{...vals,[key]:x}});
   const isAuto=auto&&v.startsWith('@');
   return <label key={group+(sub??k)} className="wa-field">{where} <code>{`{{${k}}}`}</code>
-   <span className="wa-blank">{auto&&<select aria-label={`How to fill {{${k}}}`} value={isAuto?v:''} onChange={e=>put(e.target.value)}><option value="">Type it</option>{AUTO_FIELDS.map(([id,l])=><option key={id} value={id}>{l}</option>)}</select>}
+   <span className="wa-blank">{auto&&<select aria-label={`How to fill {{${k}}}`} value={isAuto?v:''} onChange={e=>put(e.target.value)}><option value="">Type it</option>{fields.map(([id,l])=><option key={id} value={id}>{l}</option>)}</select>}
     {!isAuto&&<input value={v} maxLength={group==='buttons'?200:1024} placeholder={group==='body'?(t?.needs.body.examples?.[k]||'Text'):'Text'} onChange={e=>put(e.target.value)}/>}</span></label>;
  };
  return <div className="wa-tpl-form">
-  <label className="wa-field">Template<select value={value.templateId} onChange={e=>change({templateId:e.target.value,input:auto?autoInput(approved.find(x=>x.id===e.target.value)):{}})}><option value="">Choose an approved template</option>
+  <label className="wa-field">Template<select value={value.templateId} onChange={e=>change({templateId:e.target.value,input:auto?autoInput(approved.find(x=>x.id===e.target.value),fields):{}})}><option value="">Choose an approved template</option>
    {['UTILITY','MARKETING','AUTHENTICATION'].map(cat=>{const list=approved.filter(x=>x.category===cat);return list.length?<optgroup key={cat} label={cat==='UTILITY'?'Utility (bills, updates)':cat==='MARKETING'?'Marketing (offers)':'Authentication'}>{list.map(x=><option key={x.id} value={x.id}>{label(x)}</option>)}</optgroup>:null})}
   </select>{!approved.length&&<small className="wa-bad"><AlertTriangle size={15}/> No approved templates yet. Make one in WhatsApp → Message Templates.</small>}</label>
   {t&&<div className={'wa-tpl-grid'+(preview?'':' solo')}>

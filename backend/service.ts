@@ -61,6 +61,9 @@ export function cleanAccess(role:string,access:any){
 }
 export function can(user:Row,module:string,write=false){return user.active!==false&&!!accessOf(user)[write?'write':'view'].includes(module)}
 
+/** Told of every customer event (order, payment, delivery): WhatsApp's automatic messages listen here. */
+const listeners:((b:Business,event:string,customerId:string,key:string)=>void)[]=[];
+export function onCustomerEvent(f:(b:Business,event:string,customerId:string,key:string)=>void){listeners.push(f);return()=>{const i=listeners.indexOf(f);if(i>=0)listeners.splice(i,1)}}
 export class Business {
 
  store:Store;
@@ -106,7 +109,7 @@ export class Business {
 
  message(customerId:string,body:string,eventKey:string,extra:any={}){const c=this.get('customers',customerId);if(!c.consent||c.active===false||c.paused)return null;if(this.all('messages').some(x=>x.eventKey===eventKey))return null;return this.add('messages',{customerId,body,eventKey,direction:'outbound',status:'Simulated queued',date:today(),...extra})}
 
- notify(event:string,customerId:string,body:string,key:string){const config=this.settings();if(config.automations?.[event]!==false)this.message(customerId,body,key,{event})}
+ notify(event:string,customerId:string,body:string,key:string){const config=this.settings();if(config.automations?.[event]!==false)this.message(customerId,body,key,{event});for(const f of listeners)f(this,event,customerId,key)}
 
  deriveOrder(orderId:string){const o=this.get('orders',orderId),items=this.all('order_items').filter(i=>i.orderId===orderId);if(o.status==='Draft')return o;const qty=items.reduce((a,i)=>a+i.qty,0),del=items.reduce((a,i)=>a+(i.delivered||0),0),cancelled=items.reduce((a,i)=>a+(i.cancelled||0),0),transit=items.reduce((a,i)=>a+(i.inTransit||0),0);let status='Confirmed';if(cancelled===qty)status='Cancelled';else if(del+cancelled===qty&&transit===0)status=cancelled?'Closed (partial cancellation)':'Delivered';else if(del>0)status='Partially delivered';else if(transit>0)status=transit+del+cancelled===qty?'Dispatched':'Partially dispatched';return this.update('orders',orderId,{status})}
 

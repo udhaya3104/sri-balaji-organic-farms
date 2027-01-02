@@ -1,4 +1,5 @@
 import React,{useEffect,useState} from 'react';
+import {WaBill} from './wa-bill';
 import {ArrowDownUp,CalendarDays,Check,CircleAlert,ClipboardList,Download,Ellipsis,Eye,FilePen,MessageCircle,
   Printer,ReceiptText,SlidersHorizontal,Store,Wallet,X} from 'lucide-react';
 import {PosSearch} from './pos-search';
@@ -131,9 +132,9 @@ export function Billing({w,params,form,inspect,navigate}:Props){
         <div className="bill-buttons">
           {b.kind==='draft'?b.order&&<><button className="pos-outline" onClick={()=>inspect('order',b.order!)}><ClipboardList size={18}/>Order details</button>{w.permissions.write.includes('orders')&&<button className="pos-primary" onClick={()=>navigate('pos/orders','draft='+b.order!.id)}><ReceiptText size={18}/>Bill this draft</button>}</>:
           <PrintBill invoiceId={b.id} className="pos-outline"/>}
-          {b.kind==='invoice'&&w.permissions.write.includes('whatsapp')&&<button className="pos-primary" disabled={!canShare}
+          {b.kind==='invoice'&&b.invoice?.orderId&&<WaBill w={w} orderId={b.invoice.orderId} className="pos-primary" fallback={w.permissions.write.includes('whatsapp')?<button className="pos-primary" disabled={!canShare}
             title={canShare?'Preview a simulated WhatsApp message':'Customer is paused, opted out or inactive'}
-            onClick={()=>{form({type:'message',customerId:b.customerId,message})}}><MessageCircle size={18}/>Share on WhatsApp</button>}
+            onClick={()=>{form({type:'message',customerId:b.customerId,message})}}><MessageCircle size={18}/>Share on WhatsApp</button>:null}/>}
         </div>
       </div>
     </section>;
