@@ -6,7 +6,7 @@ import {HQ,type Tenants} from './franchise.ts';
 import {can} from './service.ts';
 import {type Bucket} from './object-store.ts';
 import {configView,saveConfig,renewVerifyToken,checkConnection,syncTemplates,outlets,publicBase,enqueue,pump,waConfig,ready,
- windowOpen,showNumber,chatOf,ensureChat,waNumber,keepMedia,readMedia,logEvent,MEDIA_LIMIT,DEFAULT_RATES,buildTemplate,templateNeeds,type Outgoing} from './whatsapp.ts';
+ windowOpen,showNumber,chatOf,ensureChat,waNumber,keepMedia,readMedia,logEvent,MEDIA_LIMIT,DEFAULT_RATES,buildTemplate,templateNeeds,createTemplate,deleteTemplate,TEMPLATE_LANGUAGES,type Outgoing} from './whatsapp.ts';
 
 type Scope={all:boolean;outlets:string[];write:boolean;home:string;owner:boolean};
 /** Who sees which chats: Head Office's owner every outlet, other Head Office staff Head Office's, a franchise its own. */
@@ -49,7 +49,7 @@ const LIMITS:Record<string,number>={image:5*1024*1024,sticker:500*1024,audio:16*
 export function whatsappRoutes(app:express.Express,store:Store,tenants:Tenants,files:Bucket|null){
  const b=()=>tenants.business(HQ);
  const send=()=>{pump(store,files).catch(e=>console.error(JSON.stringify({event:'whatsapp_pump_failed',message:(e as Error).message})))};
- const route=(method:'get'|'post',path:string,fn:(req:any,res:any)=>any,...mw:any[])=>app[method](path,...mw,async(req:any,res:any,next:any)=>{try{const out=await fn(req,res);if(out!==undefined&&!res.headersSent)res.json(out)}catch(e){next(e)}});
+ const route=(method:'get'|'post'|'delete',path:string,fn:(req:any,res:any)=>any,...mw:any[])=>app[method](path,...mw,async(req:any,res:any,next:any)=>{try{const out=await fn(req,res);if(out!==undefined&&!res.headersSent)res.json(out)}catch(e){next(e)}});
  const name=(id:string)=>outlets(tenants).find(o=>o.id===id)?.name||'Removed franchise';
 
  // ── Settings (Head Office's owner) ──
@@ -161,7 +161,12 @@ export function whatsappRoutes(app:express.Express,store:Store,tenants:Tenants,f
  });
 
  // ── Templates ──
- route('get','/api/whatsapp/templates',req=>{scopeOf(req);return {templates:store.all('wa_templates').filter(t=>t.status!=='DELETED').map(t=>({...t,needs:templateNeeds(t)})),syncedAt:waConfig(store).templatesSyncedAt||''}});
+ route('get','/api/whatsapp/templates',req=>{const sc=scopeOf(req);const cfg=waConfig(store);
+  return {templates:store.all('wa_templates').filter(t=>t.status!=='DELETED').sort((a,b)=>String(b.createdAt||b.syncedAt||'').localeCompare(String(a.createdAt||a.syncedAt||''))).map(t=>({...t,needs:templateNeeds(t)})),
+   syncedAt:cfg.templatesSyncedAt||'',languages:TEMPLATE_LANGUAGES,canMake:sc.home===HQ&&sc.owner&&sc.write,appId:!!cfg.appId,connected:ready(cfg)}});
+ route('post','/api/whatsapp/templates',async req=>{hqOwner(req,true);const t=await createTemplate(store,files,req.body||{},{id:req.actor.id,name:req.actor.name});
+  b().audit(req.actor,'WhatsApp template sent for approval',{id:t.id,name:t.name});return {template:{...t,needs:templateNeeds(t)}}});
+ route('delete','/api/whatsapp/templates/:id',async req=>{hqOwner(req,true);const t=await deleteTemplate(store,String(req.params.id));b().audit(req.actor,'WhatsApp template deleted',{id:t.id,name:t.name});return {ok:true}});
  route('post','/api/whatsapp/templates/sync',async req=>{hqOwner(req,true);const n=await syncTemplates(store);return {count:n,templates:store.all('wa_templates').filter(t=>t.status!=='DELETED')}});
 }
 export type {Outgoing};

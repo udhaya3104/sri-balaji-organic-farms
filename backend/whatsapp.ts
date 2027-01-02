@@ -228,7 +228,7 @@ export function countUsage(s:Store,m:Row,field:'sent'|'delivered'|'read'|'failed
 }
 
 // ───────────────────────── Webhook: what Meta sends ─────────────────────────
-const STOP=new Set(['STOP','UNSUBSCRIBE','STOP ALL','OPT OUT','OPTOUT']),START=new Set(['START','SUBSCRIBE','UNSTOP','OPT IN']);
+const STOP=new Set(['STOP','UNSUBSCRIBE','STOP ALL','OPT OUT','OPTOUT']),OFFERS_OFF=new Set(['STOP OFFERS','STOP PROMOTIONS','NO OFFERS']),START=new Set(['START','SUBSCRIBE','UNSTOP','OPT IN']);
 const MEDIA=['image','video','audio','document','sticker'];
 function content(m:any):Record<string,any>{
  const type=String(m.type||'unsupported'),x=m[type]||{};
@@ -252,6 +252,9 @@ function inbound(s:Store,t:Tenants,m:any,name:string):string|null{
   referral:m.referral?{headline:m.referral.headline||'',source:m.referral.source_url||''}:undefined});
  const word=String(body.body||'').trim().toUpperCase(),patch:Record<string,any>={lastInboundAt:at,lastAt:at,preview:preview(msg),unread:(c.unread||0)+1,status:'open',lastDirection:'in'};
  if(STOP.has(word)&&!c.optedOut){Object.assign(patch,{optedOut:true,optedOutAt:at});logEvent(s,'warn','consent',`${c.name||showNumber(waId)} sent ${word}. No more messages go to this number until they send START.`,'',{waId,outlet:c.outlet})}
+ // "Stop offers" turns off marketing only: bills and order updates still go.
+ if(OFFERS_OFF.has(word)&&!c.offersOff){Object.assign(patch,{offersOff:true,offersOffAt:at});logEvent(s,'info','consent',`${c.name||showNumber(waId)} turned off offers. Bills and order updates still go; marketing templates do not.`,'',{waId,outlet:c.outlet})}
+ if(START.has(word)&&c.offersOff)Object.assign(patch,{offersOff:false});
  if(START.has(word)&&c.optedOut){Object.assign(patch,{optedOut:false,optedInAt:at});logEvent(s,'info','consent',`${c.name||showNumber(waId)} sent ${word}. Messages are on again.`,'',{waId,outlet:c.outlet})}
  s.update('wa_contacts',c.id,patch);countUsage(s,msg,'received');
  return msg.media?.metaId?msg.id:null;
@@ -376,6 +379,7 @@ export function enqueue(s:Store,t:Tenants,o:Outgoing):Row{
  const waId=waNumber(o.waId),c=ensureChat(s,t,waId,{outlet:o.outlet,claim:o.claim});
  if(o.key){const dup=(s.db.prepare('SELECT data FROM wa_messages WHERE wa_id=?').all(waId) as any[]).map(r=>JSON.parse(r.data)).find(m=>m.key===o.key);if(dup)return dup}
  requireThat(!c.optedOut||o.source==='test','This customer sent STOP. Messages to them are off until they send START.',409);
+ requireThat(!(c.offersOff&&o.type==='template'&&String(o.template?.category||'').toLowerCase()==='marketing'),'This customer turned off offers. Marketing templates do not go to them; bills and updates still do.',409);
  if(o.type!=='template')requireThat(windowOpen(c),'More than 24 hours have passed since this customer last wrote, so WhatsApp allows only an approved template now.',409);
  if(o.type==='text')requireThat(String(o.body||'').trim()&&String(o.body).length<=4096,'Type a message (up to 4,096 characters)');
  if(o.contextId)requireThat(byWamid(s,o.contextId)?.waId===waId,'The message you are replying to is not in this chat');
@@ -418,6 +422,7 @@ async function drain(s:Store,files:Bucket|null){
 async function sendOne(s:Store,files:Bucket|null,cfg:Row,m:Row){
  const c=chatOf(s,m.waId);
  if(c?.optedOut&&m.source!=='test'){s.update('wa_messages',m.id,{status:'failed',queue:null,failedAt:now(),error:{code:0,title:'Not sent: the customer sent STOP.',details:''}});return}
+ if(c?.offersOff&&m.template?.category==='marketing'){s.update('wa_messages',m.id,{status:'failed',queue:null,failedAt:now(),error:{code:0,title:'Not sent: the customer turned off offers.',details:''}});return}
  try{
   if(m.media?.localId&&!m.media.metaId)m=s.update('wa_messages',m.id,{media:{...m.media,metaId:await uploadToMeta(s,files,cfg,m.media.localId)}});
   if(m.template?.header?.localId&&!m.template.header.metaId)m=s.update('wa_messages',m.id,{template:{...m.template,header:{...m.template.header,metaId:await uploadToMeta(s,files,cfg,m.template.header.localId)}}});
@@ -439,7 +444,7 @@ const varsIn=(text:string,named:boolean)=>[...new Set([...String(text||'').match
 export function templateNeeds(t:Row){
  const named=String(t.format||'').toUpperCase()==='NAMED',header=part(t,'HEADER'),body=part(t,'BODY'),buttons=part(t,'BUTTONS');
  return {named,header:header?{format:String(header.format||'TEXT').toUpperCase(),text:header.text||'',vars:header.format&&String(header.format).toUpperCase()!=='TEXT'?[]:varsIn(header.text,named),example:header.example?.header_text?.[0]||''}:null,
-  body:{text:body?.text||'',vars:varsIn(body?.text,named),examples:body?.example?.body_text?.[0]||[]},footer:part(t,'FOOTER')?.text||'',
+  body:{text:body?.text||'',vars:varsIn(body?.text,named),examples:named?Object.fromEntries((body?.example?.body_text_named_params||[]).map((x:any)=>[x.param_name,x.example])):Object.fromEntries((body?.example?.body_text?.[0]||[]).map((x:string,i:number)=>[String(i+1),x]))},footer:part(t,'FOOTER')?.text||'',
   buttons:(buttons?.buttons||[]).map((b:any,index:number)=>({index,type:String(b.type||'').toUpperCase(),text:b.text||'',url:b.url||'',phone:b.phone_number||'',vars:String(b.type).toUpperCase()==='URL'?varsIn(b.url,named):[]}))};
 }
 const fill=(text:string,values:Record<string,string>)=>String(text||'').replace(/{{\s*([a-z0-9_]+)\s*}}/gi,(_,k)=>values[k]??`{{${k}}}`);
@@ -452,7 +457,7 @@ export function buildTemplate(t:Row,input:TemplateInput){
  let header:Record<string,any>|null=null;
  if(need.header){
   if(need.header.format==='TEXT'){if(need.header.vars.length){const vals=Object.fromEntries(need.header.vars.map(k=>[k,value(k,input.header?.text?.[k],'the heading')]));components.push({type:'header',parameters:need.header.vars.map(k=>param(k,vals[k]))});header={type:'text',text:fill(need.header.text,vals)}}else header={type:'text',text:need.header.text}}
-  else if(['IMAGE','VIDEO','DOCUMENT'].includes(need.header.format)){requireThat(input.header?.localId||input.header?.link,`Add the ${need.header.format.toLowerCase()} for the top of this template`);header={type:need.header.format.toLowerCase(),localId:input.header?.localId||'',link:input.header?.link||'',name:input.header?.name||''}}
+  else if(['IMAGE','VIDEO','DOCUMENT'].includes(need.header.format)){const own=!input.header?.localId&&!input.header?.link&&t.sampleLocalId;requireThat(input.header?.localId||input.header?.link||own,`Add the ${need.header.format.toLowerCase()} for the top of this template`);header={type:need.header.format.toLowerCase(),localId:input.header?.localId||(own?t.sampleLocalId:''),link:input.header?.link||'',name:input.header?.name||(own?t.sampleName||'':'')}}
  }
  const vals=Object.fromEntries(need.body.vars.map(k=>[k,value(k,body[k],'the message')]));
  if(need.body.vars.length)components.push({type:'body',parameters:need.body.vars.map(k=>param(k,vals[k]))});
@@ -501,6 +506,92 @@ export async function syncTemplates(s:Store){
  s.tx(()=>{for(const x of s.all('wa_templates'))if(!seen.has(x.id)&&!x.draft)s.update('wa_templates',x.id,{status:'DELETED',syncedAt:now()})});
  s.update('wa_config',CONFIG,{templatesSyncedAt:now()});
  return n;
+}
+
+// ───────────────────────── Making templates ─────────────────────────
+export const TEMPLATE_LANGUAGES:[string,string][]=[['en','English'],['en_US','English (US)'],['en_GB','English (UK)'],['ta','Tamil'],['hi','Hindi'],['te','Telugu'],['kn','Kannada'],['ml','Malayalam']];
+export type NewTemplate={name:string;language:string;category:string;header?:{format?:string;text?:string;example?:string;localId?:string};
+ body:string;examples?:Record<string,string>;footer?:string;buttons?:{type:string;text:string;url?:string;phone?:string}[]};
+const HEADER_MIME:Record<string,string[]>={IMAGE:['image/jpeg','image/png'],VIDEO:['video/mp4'],DOCUMENT:['application/pdf']};
+/** Checks a new template the way Meta does, with plain words, and builds what Meta needs. */
+export function templateRequest(s:Store,p:NewTemplate){
+ const name=String(p.name||'').trim().toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'').slice(0,512);
+ requireThat(name,'Give the template a name, for example bill_ready');
+ const language=String(p.language||'en');requireThat(TEMPLATE_LANGUAGES.some(([code])=>code===language),'Choose a language');
+ const category=String(p.category||'').toUpperCase();requireThat(['MARKETING','UTILITY'].includes(category),'Choose Utility (bills and order updates) or Marketing (offers and news)');
+ requireThat(!s.all('wa_templates').some(t=>t.name===name&&t.language===language&&t.status!=='DELETED'),`A template called ${name} in this language exists already. Use another name.`);
+ const body=String(p.body||'').replace(/\r/g,'').trim();
+ requireThat(body,'Write the message');requireThat(body.length<=1024,'The message can have at most 1024 letters');
+ const blanks=[...body.matchAll(/{{(.*?)}}/g)].map(m=>m[1].trim());
+ const named=blanks.some(b=>!/^\d+$/.test(b));
+ for(const b of blanks)requireThat(named?/^[a-z][a-z0-9_]*$/.test(b):/^\d+$/.test(b),`Blanks look like {{customer_name}}: small letters, numbers and _ only. Fix {{${b}}}.`);
+ const vars=[...new Set(blanks)];
+ if(!named)requireThat(vars.map(Number).sort((a,b)=>a-b).every((n,i)=>n===i+1),'Number the blanks {{1}}, {{2}}, {{3}} in order');
+ requireThat(!/^{{/.test(body)&&!/}}$/.test(body),'Meta refuses a message that starts or ends with a blank. Add a word before or after it.');
+ requireThat(!/}}\s*{{/.test(body),'Put at least one word between two blanks');
+ requireThat(body.replace(/{{.*?}}/g,'').replace(/\s+/g,' ').trim().split(' ').length>=vars.length*2+1,'Too many blanks for a short message. Meta refuses these; add more words.');
+ const examples=p.examples||{},example=(k:string)=>{const x=String(examples[k]??'').trim();requireThat(x,`Give an example for {{${k}}} (Meta reads it to approve the template)`);requireThat(!/[\n\t]/.test(x)&&x.length<=200,`The example for {{${k}}} must be one short line`);return x};
+ const components:any[]=[];let sampleLocalId='';
+ const hf=String(p.header?.format||'NONE').toUpperCase();
+ if(hf==='TEXT'){
+  const text=String(p.header?.text||'').trim();requireThat(text&&text.length<=60,'The heading must be 1 to 60 letters');
+  const hv=[...text.matchAll(/{{(.*?)}}/g)].map(m=>m[1].trim());requireThat(hv.length<=1,'The heading can have at most one blank');
+  const h:any={type:'HEADER',format:'TEXT',text};
+  if(hv.length){const k=hv[0];requireThat(named?/^[a-z][a-z0-9_]*$/.test(k):k==='1','The heading\'s blank must look like the message\'s blanks');const ex=String(p.header?.example||examples[k]||'').trim();requireThat(ex,`Give an example for the heading's {{${k}}}`);
+   h.example=named?{header_text_named_params:[{param_name:k,example:ex}]}:{header_text:[ex]}}
+  components.push(h);
+ }else if(HEADER_MIME[hf]){
+  sampleLocalId=String(p.header?.localId||'');requireThat(sampleLocalId,`Add a sample ${hf==='IMAGE'?'photo':hf.toLowerCase()} for the top (Meta looks at it to approve)`);
+  components.push({type:'HEADER',format:hf,example:{header_handle:['']}});
+ }else requireThat(hf==='NONE','Choose what goes at the top');
+ components.push({type:'BODY',text:body,...(vars.length?{example:named?{body_text_named_params:vars.map(k=>({param_name:k,example:example(k)}))}:{body_text:[vars.map(k=>example(k))]}}:{})});
+ const footer=String(p.footer||'').trim();
+ if(footer){requireThat(footer.length<=60,'The small line at the bottom can have at most 60 letters');requireThat(!/{{/.test(footer),'The small line at the bottom cannot have blanks');components.push({type:'FOOTER',text:footer})}
+ const buttons=(p.buttons||[]).filter(b=>String(b?.text||'').trim());
+ requireThat(buttons.length<=10,'At most 10 buttons');
+ const out:any[]=[];let urls=0,phones=0;
+ for(const b of buttons){const text=String(b.text).trim(),type=String(b.type).toUpperCase();requireThat(text.length<=25,`Button "${text}" is too long (at most 25 letters)`);
+  if(type==='QUICK_REPLY')out.push({type,text});
+  else if(type==='URL'){urls++;const url=String(b.url||'').trim();requireThat(/^https:\/\/[^\s{}]+$/.test(url),`Button "${text}": the link must start with https:// and have no spaces`);out.push({type,text,url})}
+  else if(type==='PHONE_NUMBER'){phones++;const phone=waNumber(b.phone);requireThat(phone,`Button "${text}": give a phone number`);out.push({type,text,phone_number:'+'+phone})}
+  else requireThat(false,'Unknown button');
+ }
+ requireThat(urls<=2,'At most two website buttons');requireThat(phones<=1,'At most one call button');
+ if(out.length)components.push({type:'BUTTONS',buttons:[...out.filter(b=>b.type==='QUICK_REPLY'),...out.filter(b=>b.type!=='QUICK_REPLY')]});
+ return {request:{name,language,category,parameter_format:named?'NAMED':'POSITIONAL',components},sampleLocalId,headerFormat:hf};
+}
+/** Meta's resumable upload: the sample file for a photo, video or document template. Needs the App ID. */
+async function sampleHandle(s:Store,files:Bucket|null,c:Row,localId:string,format:string){
+ requireThat(c.appId,'Paste the App ID in WhatsApp → Settings first. Meta needs it to take the sample file.');
+ const f=await readMedia(s,files,localId);requireThat(HEADER_MIME[format].includes(f.mime),format==='IMAGE'?'Use a JPG or PNG photo':format==='VIDEO'?'Use an MP4 video':'Use a PDF');
+ const start=await graph(c,`${c.appId}/uploads?file_name=${encodeURIComponent(f.name||'sample')}&file_length=${f.bytes.length}&file_type=${encodeURIComponent(f.mime)}`,{method:'POST'});
+ let res:Response;
+ try{res=await http(`https://graph.facebook.com/${c.graphVersion||GRAPH_VERSION}/${start.id}`,{method:'POST',headers:{Authorization:'OAuth '+unseal(c.token),file_offset:'0'},body:new Uint8Array(f.bytes),signal:AbortSignal.timeout(60000)})}
+ catch(e){throw new MetaError('Could not reach Meta: '+(e as Error).message,503,1)}
+ const data:any=await res.json().catch(()=>({}));
+ if(!res.ok||data?.error||!data?.h){const e=data?.error||{};throw new MetaError(explain(e),res.status||502,Number(e.code)||0,e.message||'')}
+ return {handle:String(data.h),name:f.name||''};
+}
+/** Sends a new template to Meta. Meta answers PENDING; the webhook later says APPROVED or REJECTED. */
+export async function createTemplate(s:Store,files:Bucket|null,p:NewTemplate,by:{id:string;name?:string}){
+ const c=waConfig(s);requireThat(ready(c),'Connect WhatsApp in Settings first');
+ const {request,sampleLocalId,headerFormat}=templateRequest(s,p);let sampleName='';
+ if(sampleLocalId){const up=await sampleHandle(s,files,c,sampleLocalId,headerFormat);request.components[0].example={header_handle:[up.handle]};sampleName=up.name}
+ const r=await graph(c,`${c.wabaId}/message_templates`,{method:'POST',json:request});
+ const id=String(r.id);
+ const row={name:request.name,language:request.language,category:String(r.category||request.category).toUpperCase(),status:String(r.status||'PENDING').toUpperCase(),components:request.components,
+  format:request.parameter_format,reason:'',quality:'',sampleLocalId,sampleName,createdBy:by.id,createdByName:by.name||'',createdAt:now(),syncedAt:now()};
+ let saved:Row;try{s.get('wa_templates',id);saved=s.update('wa_templates',id,row)}catch{saved=s.add('wa_templates',{id,...row})}
+ logEvent(s,'info','template',`Template "${request.name}" sent to Meta for approval`,row.category!==request.category?`Meta placed it under ${row.category.toLowerCase()}.`:'',{templateId:id});
+ return saved;
+}
+/** Deletes one language of a template at Meta, then here. */
+export async function deleteTemplate(s:Store,id:string){
+ const c=waConfig(s),t=s.get('wa_templates',id);requireThat(ready(c),'Connect WhatsApp in Settings first');
+ try{await graph(c,`${c.wabaId}/message_templates?name=${encodeURIComponent(t.name)}&hsm_id=${encodeURIComponent(id)}`,{method:'DELETE'})}
+ catch(e){if(!(e instanceof MetaError&&e.code===100))throw e}
+ logEvent(s,'info','template',`Template "${t.name}" deleted`,'',{templateId:id});
+ return s.update('wa_templates',id,{status:'DELETED',deletedAt:now()});
 }
 
 // ───────────────────────── Routes ─────────────────────────

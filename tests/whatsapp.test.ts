@@ -12,6 +12,7 @@ const {createApp}=await import('../backend/server.ts');
 
 // Made-up credentials: the same shapes as Meta's, nothing real.
 const SECRET='0123456789abcdef0123456789abcdef',TOKEN='EAA'+'x'.repeat(60)+'Q9zK',WABA='999888777',PHONE_ID='111222333444';
+const APP_ID='424242424242';
 // Meta, played by the test: every call the server makes is recorded here.
 const calls:{url:string;method:string;body:any}[]=[];
 useNetwork(async(input:any,init:any={})=>{
@@ -23,6 +24,10 @@ useNetwork(async(input:any,init:any={})=>{
  }
  if(url.includes(`${WABA}/phone_numbers`))return json({data:[{id:PHONE_ID,display_phone_number:'+91 93600 00000'}]});
  if(url.includes(`${WABA}/subscribed_apps`))return json({success:true});
+ if(url.includes(`${WABA}/message_templates`)&&method==='POST')return json({id:'7770'+calls.length,status:'PENDING',category:body.category});
+ if(url.includes(`${WABA}/message_templates`)&&method==='DELETE')return json({success:true});
+ if(url.includes(`/${APP_ID}/uploads?`)&&method==='POST')return json({id:'upload:abc123'});
+ if(url.endsWith('/upload:abc123'))return init.headers?.Authorization==='OAuth '+TOKEN&&init.headers?.file_offset==='0'&&init.body?.length>0?json({h:'4::sample-handle'}):json({error:{code:190,message:'bad upload'}},400);
  if(url.includes(`${WABA}/message_templates`))return json({data:[{id:'555',name:'bill_ready',language:'en',status:'APPROVED',category:'UTILITY',components:[{type:'BODY',text:'Hi {{1}}'}]}]});
  if(url.includes(`/${PHONE_ID}?fields=`))return json({display_phone_number:'+91 93600 00000',verified_name:'Sai Balaji Organic Farms',quality_rating:'GREEN'});
  if(url.includes(`/${WABA}?fields=`))return json({name:'Sai Balaji'});
@@ -37,7 +42,7 @@ async function server(){
  await new Promise<void>(r=>http.once('listening',()=>r()));
  const base=`http://127.0.0.1:${(http.address() as any).port}`;let ip=0;
  const call=async(path:string,{method='GET',body,cookie='',csrf='',headers={}}:{method?:string;body?:any;cookie?:string;csrf?:string;headers?:Record<string,string>}={})=>{
-  const r=await fetch(base+path,{method,headers:{'Content-Type':'application/json','CF-Connecting-IP':`198.51.100.${++ip%250}`,...(cookie?{Cookie:cookie}:{}),...(csrf?{'X-CSRF-Token':csrf,'Idempotency-Key':randomUUID()}:{}),...headers},...(body!==undefined?{body:typeof body==='string'?body:JSON.stringify(body)}:{})});
+  const r=await fetch(base+path,{method,headers:{'Content-Type':'application/json','CF-Connecting-IP':`198.51.100.${++ip%250}`,...(cookie?{Cookie:cookie}:{}),...(csrf?{'X-CSRF-Token':csrf,'Idempotency-Key':randomUUID()}:{}),...headers},...(body!==undefined?{body:Buffer.isBuffer(body)?new Uint8Array(body):typeof body==='string'?body:JSON.stringify(body)}:{})});
   const set=r.headers.get('set-cookie'),raw=await r.text();let json:any={};try{json=JSON.parse(raw)}catch{/* text */}
   return {status:r.status,json,text:raw,cookie:set?set.split(';')[0]:''};
  };
@@ -177,4 +182,60 @@ test('A template is filled in: heading photo, message blanks and a link button; 
  assert.throws(()=>buildTemplate({...t,status:'PENDING'},{}),/not approved/);
  const named=buildTemplate({id:'n',name:'hi',language:'ta',status:'APPROVED',category:'MARKETING',format:'NAMED',components:[{type:'BODY',text:'Hi {{customer}}'}]},{body:{customer:'Lakshmi'}});
  assert.deepEqual(named.components[0].parameters[0],{type:'text',text:'Lakshmi',parameter_name:'customer'});
+});
+
+test('Head Office\'s owner makes a template: checked like Meta checks, sample photo uploaded, approved by the webhook, deleted',async()=>{
+ const s=await server();
+ try{
+  const hq=await s.signIn('9876543210');
+  const saved=await s.call('/api/whatsapp/config',{method:'POST',cookie:hq.cookie,csrf:hq.csrf,body:{wabaId:WABA,phoneNumberId:PHONE_ID,accessToken:TOKEN,appSecret:SECRET}});
+  assert.equal(saved.status,200,saved.json.error);
+  const make=(body:any)=>s.call('/api/whatsapp/templates',{method:'POST',cookie:hq.cookie,csrf:hq.csrf,body});
+  const base={name:'Weekly Offer',category:'MARKETING',language:'en',body:'Hi {{customer_name}}, this week at {{outlet_name}}: {{offer}}. Call us to order.',
+   examples:{customer_name:'Ravi',outlet_name:'Porur',offer:'10% off'},footer:'Sai Balaji Organic Farms',buttons:[{type:'QUICK_REPLY',text:'Stop offers'}]};
+  // Meta's rules, said plainly before anything is sent.
+  assert.match((await make({...base,body:'{{customer_name}}, hello there friend'})).json.error,/starts or ends with a blank/);
+  assert.match((await make({...base,body:'Hello {{customer_name}} {{offer}} today and more words here'})).json.error,/one word between two blanks/);
+  assert.match((await make({...base,examples:{customer_name:'Ravi'}})).json.error,/example for \{\{outlet_name\}\}/);
+  assert.match((await make({...base,body:'Hi {{Customer}}, welcome to the farm shop today.'})).json.error,/small letters/);
+  assert.match((await make({...base,body:'Hi {{1}}, you owe {{3}} at the shop today.',examples:{'1':'a','3':'b'}})).json.error,/in order/);
+  assert.match((await make({...base,category:'AUTHENTICATION'})).json.error,/Utility|Marketing/);
+  // A photo template needs the App ID (Meta's upload) and a sample photo.
+  const jpeg=Buffer.from([0xff,0xd8,0xff,0xe0,...Buffer.from('fake jpeg body')]);
+  const up=await s.call('/api/whatsapp/files?name=offer.jpg',{method:'POST',cookie:hq.cookie,csrf:hq.csrf,body:jpeg,headers:{'Content-Type':'application/octet-stream'}});
+  assert.equal(up.status,200,up.json.error);
+  const photo={...base,header:{format:'IMAGE',localId:up.json.localId}};
+  assert.match((await make(photo)).json.error,/App ID/);
+  assert.equal(calls.filter(c=>c.url.includes('/message_templates')&&c.method==='POST').length,0,'nothing reached Meta while the checks failed');
+  assert.equal((await s.call('/api/whatsapp/config',{method:'POST',cookie:hq.cookie,csrf:hq.csrf,body:{appId:APP_ID}})).status,200);
+  const made=await make(photo);
+  assert.equal(made.status,200,made.json.error);
+  const sent=calls.filter(c=>c.url.endsWith(`${WABA}/message_templates`)&&c.method==='POST').at(-1)!.body;
+  assert.equal(sent.name,'weekly_offer');assert.equal(sent.parameter_format,'NAMED');
+  assert.deepEqual(sent.components[0],{type:'HEADER',format:'IMAGE',example:{header_handle:['4::sample-handle']}});
+  assert.deepEqual(sent.components[1].example,{body_text_named_params:[{param_name:'customer_name',example:'Ravi'},{param_name:'outlet_name',example:'Porur'},{param_name:'offer',example:'10% off'}]});
+  assert.deepEqual(sent.components.at(-1),{type:'BUTTONS',buttons:[{type:'QUICK_REPLY',text:'Stop offers'}]});
+  const id=made.json.template.id;assert.equal(made.json.template.status,'PENDING');
+  assert.match((await make(photo)).json.error,/exists already/,'the same name and language twice is refused');
+  // Meta approves it on the webhook; it is then sent with its own sample photo unless another is chosen.
+  assert.equal((await s.hook(change('message_template_status_update',{event:'APPROVED',message_template_id:id,message_template_name:'weekly_offer',message_template_language:'en',reason:'NONE'}))).status,200);
+  const t=s.store.get('wa_templates',id);assert.equal(t.status,'APPROVED');
+  const {buildTemplate}=await import('../backend/whatsapp.ts');
+  const built=buildTemplate(t,{body:{customer_name:'Lakshmi',outlet_name:'Porur',offer:'free delivery'}});
+  assert.equal(built.header?.localId,up.json.localId);assert.match(built.preview,/Hi Lakshmi, this week at Porur: free delivery\./);
+  // "Stop offers" turns off marketing only; the chat still gets answers, bills and updates.
+  assert.equal((await s.hook(incoming('919840011111','wamid.so1','Stop offers','Ravi'))).status,200);
+  const chat=s.store.get('wa_contacts','919840011111');assert.equal(chat.offersOff,true);assert.ok(!chat.optedOut);
+  const offer=await s.call('/api/whatsapp/chats/919840011111/template',{method:'POST',cookie:hq.cookie,csrf:hq.csrf,body:{templateId:id,input:{body:{customer_name:'Ravi',outlet_name:'HQ',offer:'10% off'}}}});
+  assert.equal(offer.status,409);assert.match(offer.json.error,/turned off offers/);
+  assert.equal((await s.call('/api/whatsapp/chats/919840011111/send',{method:'POST',cookie:hq.cookie,csrf:hq.csrf,body:{body:'Done, no more offers.'}})).status,200);
+  const list=await s.call('/api/whatsapp/templates',{cookie:hq.cookie});
+  assert.equal(list.json.canMake,true);assert.deepEqual(list.json.templates[0].needs.body.examples,{customer_name:'Ravi',outlet_name:'Porur',offer:'10% off'});
+  // Delete: at Meta, then here.
+  const gone=await s.call('/api/whatsapp/templates/'+id,{method:'DELETE',cookie:hq.cookie,csrf:hq.csrf});
+  assert.equal(gone.status,200,gone.json.error);
+  assert.ok(calls.some(c=>c.method==='DELETE'&&c.url.includes(`message_templates?name=weekly_offer&hsm_id=${id}`)));
+  assert.equal(s.store.get('wa_templates',id).status,'DELETED');
+  assert.ok(!(await s.call('/api/whatsapp/templates',{cookie:hq.cookie})).json.templates.some((x:any)=>x.id===id));
+ }finally{await s.close()}
 });

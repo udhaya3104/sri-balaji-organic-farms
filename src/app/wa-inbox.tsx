@@ -153,13 +153,13 @@ export function WaInbox({w}:Props){
     :chats.map(x=><button type="button" key={x.id} className={'wa-chat'+(x.id===f.open?' on':'')+(x.unread?' unread':'')} onClick={()=>open(x.id)}>
      <Avatar name={x.name||x.number}/><span className="wa-chat-main"><span className="wa-chat-top"><b>{x.name||x.number}</b><small>{stamp(x.lastAt)}</small></span>
       <span className="wa-chat-bottom"><span className="wa-preview">{x.lastDirection==='out'&&<Check size={14}/>}{x.preview||'No messages yet'}</span>{x.unread>0&&<em className="wa-unread">{x.unread}</em>}</span>
-      <span className="wa-chat-tags">{scope.all&&<i className="wa-tag">{x.outletName}</i>}{x.newEnquiry&&<i className="wa-tag new">New</i>}{x.status==='done'&&<i className="wa-tag done">Done</i>}{x.optedOut&&<i className="wa-tag bad">STOP</i>}</span></span></button>)}</div>
+      <span className="wa-chat-tags">{scope.all&&<i className="wa-tag">{x.outletName}</i>}{x.newEnquiry&&<i className="wa-tag new">New</i>}{x.status==='done'&&<i className="wa-tag done">Done</i>}{x.optedOut&&<i className="wa-tag bad">STOP</i>}{x.offersOff&&!x.optedOut&&<i className="wa-tag">Offers off</i>}</span></span></button>)}</div>
   </aside>
   <section className="wa-room">{!c?<div className="wa-empty-room"><MessageCircle/><h3>Choose a chat</h3><p>Replies go from the one Head Office number, and name your outlet.</p></div>:<>
    <div className="wa-room-head">
     <button type="button" className="wa-back" aria-label="Back to chats" onClick={()=>setF({...f,open:''})}><ArrowLeft/></button>
     <Avatar name={c.name||c.number}/><div className="wa-who"><b>{c.name||c.number}</b><span>{c.number}{c.profileName&&c.profileName!==c.name?` · WhatsApp name: ${c.profileName}`:''}</span>
-     <span className="wa-chat-tags"><i className="wa-tag"><Store size={12}/>{c.outletName}</i>{c.newEnquiry&&<i className="wa-tag new">New enquiry</i>}{c.optedOut&&<i className="wa-tag bad">Sent STOP</i>}
+     <span className="wa-chat-tags"><i className="wa-tag"><Store size={12}/>{c.outletName}</i>{c.newEnquiry&&<i className="wa-tag new">New enquiry</i>}{c.optedOut&&<i className="wa-tag bad">Sent STOP</i>}{c.offersOff&&!c.optedOut&&<i className="wa-tag">Offers off</i>}
       <i className={'wa-tag '+(windowOpen?'ok':'closed')}>{windowOpen?`Reply window open · ${left(c.windowEnds)}`:'Reply window closed'}</i></span></div>
     <div className="wa-room-tools">{scope.all&&write&&<select aria-label="Move chat to outlet" value="" onChange={e=>move(e.target.value)}><option value="">Move to outlet…</option>{outlets.filter(o=>o.id!==c.outlet).map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select>}
      {write&&(c.status==='done'?<Btn icon={RotateCcw} onClick={()=>setStatus('open')}>Reopen</Btn>:<Btn icon={CheckCircle2} onClick={()=>setStatus('done')}>Mark done</Btn>)}</div>

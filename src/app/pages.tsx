@@ -24,7 +24,7 @@ const HeadOfficeStockPage=React.lazy(()=>import('./hq-stock').then(m=>({default:
 export type Props={item:Destination;params:URLSearchParams;w:Workspace;page:string;form:(f:FormRequest)=>void;command:Command;navigate:(page:string,query?:string)=>void;inspect:(type:string,r:RecordData)=>void;filterStatus?:string;from:string;to:string};
 const byId=(rows:RecordData[],id:string)=>rows.find(r=>r.id===id);
 // Served by the WhatsApp workspace (src/app/whatsapp.tsx); kept here so the workspace loads only when opened.
-const WHATSAPP_PATHS=['whatsapp/inbox','whatsapp/usage','whatsapp/logs','whatsapp/settings','settings/whatsapp'];
+const WHATSAPP_PATHS=['whatsapp/inbox','whatsapp/templates','whatsapp/usage','whatsapp/logs','whatsapp/settings','settings/whatsapp'];
 export function WorkspacePage(p:Props) {
  const {item,page,w,navigate}=p;
  if(WHATSAPP_PATHS.includes(item.path))return <React.Suspense fallback={<p role="status">Loading WhatsApp…</p>}><WhatsAppWorkspace {...p}/></React.Suspense>;

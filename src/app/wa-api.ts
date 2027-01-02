@@ -25,6 +25,14 @@ export function mediaUrl(messageId:string){
   p.catch(()=>cache.delete(messageId));cache.set(messageId,p)}
  return p;
 }
+/** A stored file (a template's sample photo), read the same way. */
+export function fileUrl(localId:string){return cached('f:'+localId,'/api/whatsapp/files/'+localId)}
+function cached(key:string,url:string){
+ let p=cache.get(key);
+ if(!p){p=apiFetch(url).then(async r=>{if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||'Not ready');return URL.createObjectURL(await r.blob())});
+  p.catch(()=>cache.delete(key));cache.set(key,p)}
+ return p;
+}
 export async function copyText(text:string){
  try{await navigator.clipboard.writeText(text);return true}
  catch{const t=document.createElement('textarea');t.value=text;t.style.position='fixed';t.style.opacity='0';document.body.appendChild(t);t.select();const ok=document.execCommand('copy');t.remove();return ok}

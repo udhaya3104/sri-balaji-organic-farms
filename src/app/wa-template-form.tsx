@@ -42,7 +42,7 @@ export function TemplateForm({templates,value,change,auto}:{templates:Item[];val
   const isAuto=auto&&v.startsWith('@');
   return <label key={group+(sub??k)} className="wa-field">{where} <code>{`{{${k}}}`}</code>
    <span className="wa-blank">{auto&&<select aria-label={`How to fill {{${k}}}`} value={isAuto?v:''} onChange={e=>put(e.target.value)}><option value="">Type it</option>{AUTO_FIELDS.map(([id,l])=><option key={id} value={id}>{l}</option>)}</select>}
-    {!isAuto&&<input value={v} maxLength={group==='buttons'?200:1024} placeholder={group==='body'?(t?.needs.body.examples[Number(k)-1]||'Text'):'Text'} onChange={e=>put(e.target.value)}/>}</span></label>;
+    {!isAuto&&<input value={v} maxLength={group==='buttons'?200:1024} placeholder={group==='body'?(t?.needs.body.examples?.[k]||'Text'):'Text'} onChange={e=>put(e.target.value)}/>}</span></label>;
  };
  return <div className="wa-tpl-form">
   <label className="wa-field">Template<select value={value.templateId} onChange={e=>change({templateId:e.target.value,input:{}})}><option value="">Choose an approved template</option>
@@ -52,7 +52,7 @@ export function TemplateForm({templates,value,change,auto}:{templates:Item[];val
    <div className="wa-tpl-blanks">
     {t.category==='MARKETING'&&<p className="iv-note"><AlertTriangle/><span>Marketing template: about ₹0.86 a message, and only customers who agreed to offers get it.</span></p>}
     {['IMAGE','VIDEO','DOCUMENT'].includes(t.needs.header?.format)&&<div className="wa-field">{t.needs.header.format==='IMAGE'?'Photo':t.needs.header.format==='VIDEO'?'Video':'Document (PDF)'} at the top
-     <label className="wa-upload"><Upload size={18}/>{uploading?'Uploading…':input.header?.localId?<><Check size={16}/>{input.header.name} · change</>:'Choose file'}
+     <label className="wa-upload"><Upload size={18}/>{uploading?'Uploading…':input.header?.localId?<><Check size={16}/>{input.header.name} · change</>:t.sampleLocalId?<><Check size={16}/>The template's own {t.needs.header.format==='IMAGE'?'photo':'file'} · change</>:'Choose file'}
       <input type="file" hidden accept={t.needs.header.format==='IMAGE'?'image/jpeg,image/png':t.needs.header.format==='VIDEO'?'video/mp4':'application/pdf'} onChange={e=>{const f=e.target.files?.[0];if(f)upload(f);e.target.value=''}}/></label>
      {error&&<small className="wa-bad">{error}</small>}</div>}
     {t.needs.header?.format==='TEXT'&&t.needs.header.vars.map((k:string)=>blank(k,'Heading','header'))}
@@ -67,7 +67,7 @@ export function TemplateForm({templates,value,change,auto}:{templates:Item[];val
 /** Every blank has a value (or, for bulk, an automatic field). */
 export function templateReady(templates:Item[],v:TemplateValue){
  const t=templates.find(x=>x.id===v.templateId);if(!t)return false;const n=t.needs,i=v.input||{};
- if(['IMAGE','VIDEO','DOCUMENT'].includes(n.header?.format)&&!i.header?.localId)return false;
+ if(['IMAGE','VIDEO','DOCUMENT'].includes(n.header?.format)&&!i.header?.localId&&!t.sampleLocalId)return false;
  if(n.header?.format==='TEXT'&&n.header.vars.some((k:string)=>!String(i.header?.text?.[k]||'').trim()))return false;
  if(n.body.vars.some((k:string)=>!String(i.body?.[k]||'').trim()))return false;
  return n.buttons.every((b:Item)=>!b.vars.length||String(i.buttons?.[String(b.index)]||'').trim());

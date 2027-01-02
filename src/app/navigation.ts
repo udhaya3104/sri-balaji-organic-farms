@@ -91,7 +91,7 @@ export const navigation: Group[] = [
   // One Head Office number for every outlet (src/app/whatsapp.tsx, backend/whatsapp.ts).
   {title:'WhatsApp', icon:MessageCircle, items:[
     {path:'whatsapp/inbox', title:'WhatsApp Inbox', page:'whatsapp'},
-    planned('whatsapp/templates','Message Templates','whatsapp'),
+    {path:'whatsapp/templates', title:'Message Templates', page:'whatsapp'},
     {path:'whatsapp/campaigns', title:'Campaigns', page:'campaigns', create:'campaign'},
     {path:'whatsapp/automations', title:'Automations', page:'automations'},
     {path:'whatsapp/usage', title:'Usage & Billing', page:'settings'},
