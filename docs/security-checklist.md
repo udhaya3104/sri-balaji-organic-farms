@@ -1,6 +1,6 @@
 # Security checklist
 
-Last reviewed: 27 Dec 2026. Update this file whenever a security rule is added or changed.
+Last reviewed: 2 Jan 2027. Update this file whenever a security rule is added or changed.
 
 ## In place
 
@@ -49,6 +49,11 @@ Last reviewed: 27 Dec 2026. Update this file whenever a security rule is added o
 | Secrets | The database URL lives only in Coolify as a runtime variable (not a build argument). The owner's first-start password was removed from Coolify once it was stored as a hash. Nothing secret is in the repository. | Coolify → saibalaji-backend → Environment Variables |
 | Backups | Nightly logical backup at 02:30 IST, restored into a scratch schema and compared table by table (checksums); results at `/api/system/backups` (Owner only). Coolify also runs a nightly `pg_dump` to its S3 storage at 02:00 IST. | `backend/backup.ts`, `backend/server.ts` |
 | Restore | `/api/system/restore` works only while `RESTORE_TOKEN` (32+ characters) is set, and only into a database holding first-start defaults. The token was removed after the first data load. | `backend/server.ts` |
+| WhatsApp webhook | Public, because Meta cannot sign in. Meta's "Verify and save" must send the verify token shown in Settings. Every update must carry `X-Hub-Signature-256`, an HMAC-SHA256 of the raw body made with the App Secret, compared in constant time; a wrong one gets 401, and until the App Secret is saved updates get 503 so Meta sends them again later. It has its own limit (3,000 a minute) ahead of the general one. | `backend/whatsapp.ts` (`webhookRoutes`) |
+| WhatsApp keys | Head Office's owner pastes the access token and App Secret into WhatsApp → Settings (never into code or chat). They are sealed with AES-256-GCM before saving (key from `WHATSAPP_SECRET_KEY`, else the database URL). The browser only ever sees "saved, ends with …1234"; the activity log records which fields changed, never their values. | `backend/whatsapp.ts` (`seal`, `saveConfig`, `configView`) |
+| WhatsApp access | Head Office's owner: settings, templates, automations, usage, the log and every outlet's chats. Other Head Office staff: Head Office's chats. A franchise: its own outlet's chats and customers. Looking inside a franchise is read only. Bulk messages also need the Campaigns permission. | `backend/whatsapp-routes.ts` (`scopeOf`, `hqOwner`) |
+| WhatsApp consent | Bulk and automatic messages go only to customers marked "Agreed to WhatsApp messages". STOP stops everything until START; "Stop offers" stops marketing only; reminders skip customers whose reminders are paused; offers wait out the quiet hours. Marking a group as agreed is owner-only, warned and logged. | `backend/whatsapp.ts`, `whatsapp-bulk.ts`, `whatsapp-auto.ts` |
+| WhatsApp files | Photos, videos, voice notes and documents are recognised by their bytes, not their names, and held to WhatsApp's size limits (photo 5 MB, video and documents 16 MB). | `backend/whatsapp-routes.ts` (`sniff`) |
 | Dependencies | `npm audit` reports 0 known vulnerabilities (Vite 7.3.8, body-parser 2.4.0). | `package-lock.json` |
 
 ## Open
@@ -60,3 +65,5 @@ Last reviewed: 27 Dec 2026. Update this file whenever a security rule is added o
 5. **Public repository.** The source is public on GitHub. No secrets are in it, but a private repository with a deploy key, as other SocialMM projects use, is safer.
 6. **Unattached uploads.** Files uploaded but never attached to a document stay in `stock_files`. Add a cleanup when uploads become common.
 7. **Database connections per franchise.** Each franchise keeps one PostgreSQL connection open once used. Watch `max_connections` past about 50 franchises.
+8. **WhatsApp key source.** Without `WHATSAPP_SECRET_KEY` the saved WhatsApp keys are sealed with a key made from the database URL, so changing the database password makes them unreadable (Settings then asks for them again). Set a dedicated `WHATSAPP_SECRET_KEY` in Coolify (runtime variable), then paste the token and App Secret once more.
+9. **WhatsApp photos and voice notes are not in the nightly backup.** They sit in `wa_media` in PostgreSQL until R2 is set up; the backup leaves them out to stay small. Chats and their text are backed up.
