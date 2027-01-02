@@ -239,3 +239,71 @@ test('Head Office\'s owner makes a template: checked like Meta checks, sample ph
   assert.ok(!(await s.call('/api/whatsapp/templates',{cookie:hq.cookie})).json.templates.some((x:any)=>x.id===id));
  }finally{await s.close()}
 });
+
+test('Bulk messages: only customers who agreed, each from their own outlet; pause, resume, cancel; quiet hours',async()=>{
+ const s=await server();
+ try{
+  const hq=await s.signIn('9876543210');
+  assert.equal((await s.call('/api/whatsapp/config',{method:'POST',cookie:hq.cookie,csrf:hq.csrf,body:{wabaId:WABA,phoneNumberId:PHONE_ID,accessToken:TOKEN,appSecret:SECRET,quietStart:21,quietEnd:8}})).status,200);
+  s.store.add('wa_templates',{id:'t-offer',name:'weekly_offer',language:'en',status:'APPROVED',category:'MARKETING',format:'NAMED',components:[{type:'BODY',text:'Hi {{customer_name}}, {{offer}} at {{outlet_name}}. Call {{outlet_phone}} to order.'}]});
+  const customer=async(who:{cookie:string;csrf:string},payload:any)=>{const r=await s.call('/api/commands',{method:'POST',cookie:who.cookie,csrf:who.csrf,body:{action:'customer',payload:{category:'Test',...payload}}});assert.equal(r.status,200,r.json.error);return r.json.result};
+  await customer(hq,{name:'Ravi',phone:'9000000011',area:'Anna Nagar, Chennai',consent:true});
+  const meena=await customer(hq,{name:'Meena',phone:'9000000012',area:'Anna Nagar',consent:false});
+  await customer(hq,{name:'Stopper',phone:'9000000013',consent:true});
+  await customer(hq,{name:'No Offers',phone:'9000000014',consent:true});
+  const made=await s.call('/api/commands',{method:'POST',cookie:hq.cookie,csrf:hq.csrf,body:{action:'franchise',payload:{name:'Porur',person:'Kumar',phone:'9123456780',area:'Porur',password:'Farm@Test99'}}});
+  const porur=made.json.result.id,fo=await s.signIn('merchant.porur');
+  await customer(fo,{name:'Lakshmi',phone:'9000000021',area:'Porur',consent:true});
+  assert.equal((await s.hook(incoming('919000000013','wamid.b1','STOP'))).status,200);
+  assert.equal((await s.hook(incoming('919000000014','wamid.b2','Stop offers'))).status,200);
+
+  const aud={categories:['Test']};
+  const pre=(await s.call('/api/whatsapp/bulk/preview',{method:'POST',cookie:hq.cookie,csrf:hq.csrf,body:{templateId:'t-offer',audience:aud}})).json;
+  assert.equal(pre.count,2,JSON.stringify(pre));assert.deepEqual(pre.skipped,{notAgreed:1,stopped:1,offersOff:1,noNumber:0,twice:0});
+  assert.equal(pre.estimate.total,2*8631,'two marketing messages at the set rate');
+  const frPre=(await s.call('/api/whatsapp/bulk/preview',{method:'POST',cookie:fo.cookie,csrf:fo.csrf,body:{templateId:'t-offer',audience:{}}})).json;
+  assert.deepEqual(frPre.byOutlet.map((o:any)=>o.id),[porur],'a franchise reaches only its own customers');
+
+  const input={body:{customer_name:'@name',offer:'10% off trays',outlet_name:'@outlet',outlet_phone:'@outletPhone'}};
+  const sent=await s.call('/api/whatsapp/bulk',{method:'POST',cookie:hq.cookie,csrf:hq.csrf,body:{templateId:'t-offer',input,audience:aud,name:'Pongal offer'}});
+  assert.equal(sent.status,200,sent.json.error);
+  const id=sent.json.bulk.id,msgs=s.store.all('wa_messages').filter(m=>m.bulkId===id);
+  assert.equal(msgs.length,2);
+  const lak=msgs.find(m=>m.waId==='919000000021')!;
+  assert.equal(lak.outlet,porur,'the franchise customer gets it from Porur');assert.match(lak.body,/Hi Lakshmi, 10% off trays at Porur\. Call 9123456780 to order\./);
+  await pump(s.store);
+  const out=calls.filter(c=>c.url.endsWith(`${PHONE_ID}/messages`)&&c.body?.to==='919000000021').at(-1)!;
+  assert.deepEqual(out.body.template.components[0].parameters.find((x:any)=>x.parameter_name==='outlet_name'),{type:'text',text:'Porur',parameter_name:'outlet_name'});
+  let list=(await s.call('/api/whatsapp/bulk',{cookie:hq.cookie})).json.bulk;
+  assert.equal(list[0].status,'done');assert.equal(list[0].counts.sent,2);
+  assert.equal((await s.call('/api/whatsapp/bulk',{cookie:fo.cookie})).json.bulk.length,1,'the franchise sees the send that reached its customers');
+
+  // Later: pause holds the queue, resume puts it back, cancel drops what is left.
+  const later=new Date(Date.now()+3*3600000).toISOString();
+  const second=(await s.call('/api/whatsapp/bulk',{method:'POST',cookie:hq.cookie,csrf:hq.csrf,body:{templateId:'t-offer',input,audience:aud,due:later}})).json.bulk;
+  assert.equal(second.status,'scheduled');
+  const q=()=>s.store.all('wa_messages').filter(m=>m.bulkId===second.id);
+  assert.ok(q().every(m=>m.queue>=later.slice(0,13)||m.queue>new Date().toISOString()),'queued for later');
+  assert.equal((await s.call(`/api/whatsapp/bulk/${second.id}/pause`,{method:'POST',cookie:hq.cookie,csrf:hq.csrf})).status,200);
+  assert.ok(q().every(m=>m.queue===null&&m.status==='queued'));
+  assert.equal((await s.call(`/api/whatsapp/bulk/${second.id}/resume`,{method:'POST',cookie:hq.cookie,csrf:hq.csrf})).status,200);
+  assert.ok(q().every(m=>m.queue));
+  assert.equal((await s.call(`/api/whatsapp/bulk/${second.id}/cancel`,{method:'POST',cookie:hq.cookie,csrf:hq.csrf})).status,200);
+  assert.ok(q().every(m=>m.status==='cancelled'&&m.queue===null));
+  list=(await s.call('/api/whatsapp/bulk',{cookie:hq.cookie})).json.bulk;
+  assert.equal(list.find((b:any)=>b.id===second.id).counts.cancelled,2);
+  assert.equal((await s.call(`/api/whatsapp/bulk/${second.id}/resume`,{method:'POST',cookie:hq.cookie,csrf:hq.csrf})).status,400,'a cancelled send stays cancelled');
+
+  // Marking as agreed: only the owner, and the customer's version moves on so an open form cannot undo it.
+  const before=s.store.get('customers',meena.id).version||0;
+  const agreed=await s.call('/api/whatsapp/bulk/agree',{method:'POST',cookie:hq.cookie,csrf:hq.csrf,body:{audience:{categories:['Test'],outlets:['main']}}});
+  assert.equal(agreed.status,200,agreed.json.error);assert.equal(agreed.json.changed,1);
+  assert.equal(s.store.get('customers',meena.id).consent,true);assert.equal(s.store.get('customers',meena.id).version,before+1);
+
+  // Quiet hours (India time): 10:30 pm waits for 8 am; 10:30 am goes.
+  const {afterQuiet}=await import('../backend/whatsapp-bulk.ts');
+  assert.equal(afterQuiet(s.store,'2027-01-02T17:00:00.000Z'),'2027-01-03T02:30:00.000Z');
+  assert.equal(afterQuiet(s.store,'2027-01-02T05:00:00.000Z'),'2027-01-02T05:00:00.000Z');
+  assert.equal(afterQuiet(s.store,'2027-01-02T20:00:00.000Z'),'2027-01-03T02:30:00.000Z','1:30 am waits for the same morning');
+ }finally{await s.close()}
+});

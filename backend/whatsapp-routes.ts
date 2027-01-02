@@ -5,6 +5,7 @@ import {type Store,requireThat,today,type Row} from './db.ts';
 import {HQ,type Tenants} from './franchise.ts';
 import {can} from './service.ts';
 import {type Bucket} from './object-store.ts';
+import {audience,estimate,startBulk,bulkAction,bulkList,agreeAll,type Audience} from './whatsapp-bulk.ts';
 import {configView,saveConfig,renewVerifyToken,checkConnection,syncTemplates,outlets,publicBase,enqueue,pump,waConfig,ready,
  windowOpen,showNumber,chatOf,ensureChat,waNumber,keepMedia,readMedia,logEvent,MEDIA_LIMIT,DEFAULT_RATES,buildTemplate,templateNeeds,createTemplate,deleteTemplate,TEMPLATE_LANGUAGES,type Outgoing} from './whatsapp.ts';
 
@@ -159,6 +160,23 @@ export function whatsappRoutes(app:express.Express,store:Store,tenants:Tenants,f
   const cfg=waConfig(store),rows=store.all('wa_usage').filter(u=>u.day>=from&&u.day<=to&&(sc.all||sees(sc,u.outlet)));
   return {from,to,rows,outlets:outlets(tenants).filter(o=>sc.all||sees(sc,o.id)).map(o=>({id:o.id,name:o.name})),rates:{...DEFAULT_RATES,...(cfg.rates||{})},gst:cfg.gst??18};
  });
+
+ // ── Bulk messages: Head Office's owner to any outlet's customers, anyone else to their own outlet's ──
+ const whoOf=(sc:Scope)=>({all:sc.all,outlets:sc.outlets});
+ const audienceOf=(req:any)=>{const a=req.body?.audience||{},list=(v:any)=>Array.isArray(v)?v.map(String).slice(0,500):[];return {outlets:list(a.outlets),areas:list(a.areas),categories:list(a.categories)} as Audience};
+ route('post','/api/whatsapp/bulk/preview',req=>{const sc=scopeOf(req);let category=String(req.body?.category||'');
+  if(req.body?.templateId){try{category=String(store.get('wa_templates',String(req.body.templateId)).category||'')}catch{/* template gone */}}
+  const r=audience(store,tenants,whoOf(sc),audienceOf(req),category),cost=estimate(store,category||'utility',r.people.length);
+  return {count:r.people.length,skipped:r.skipped,byOutlet:r.byOutlet,areas:r.areas,categories:r.categories,estimate:cost,names:r.people.slice(0,6).map(p=>p.name)}});
+ route('post','/api/whatsapp/bulk/agree',req=>{const sc=scopeOf(req);requireThat(sc.write&&sc.owner,'Only an owner can mark customers as agreed',403);
+  const n=agreeAll(tenants,whoOf(sc),audienceOf(req),{id:req.actor.id,name:req.actor.name});
+  tenants.business(sc.home).audit(req.actor,'Customers marked as agreed to WhatsApp messages',{id:'whatsapp-consent',count:n});return {changed:n}});
+ route('get','/api/whatsapp/bulk',req=>{const sc=scopeOf(req);return {bulk:bulkList(store,whoOf(sc)),outlets:outlets(tenants).filter(o=>sees(sc,o.id)).map(o=>({id:o.id,name:o.name})),scope:{all:sc.all,write:sc.write&&can(req.actor,'campaigns',true),owner:sc.owner}}});
+ route('post','/api/whatsapp/bulk',req=>{const sc=scopeOf(req);requireThat(sc.write,'Read only',403);requireThat(can(req.actor,'campaigns',true),'You do not have access to bulk messages',403);
+  const bulk=startBulk(store,tenants,whoOf(sc),{...req.body,audience:audienceOf(req)},{id:req.actor.id,name:req.actor.name});
+  store.update('wa_bulk',bulk.id,{home:sc.home});tenants.business(sc.home).audit(req.actor,'WhatsApp bulk message',{id:bulk.id,name:bulk.name,total:bulk.total});send();return {bulk}});
+ route('post','/api/whatsapp/bulk/:id/:action',req=>{const sc=scopeOf(req);requireThat(sc.write&&can(req.actor,'campaigns',true),'Read only',403);const b=store.get('wa_bulk',String(req.params.id));
+  requireThat(sc.all||b.home===sc.home,'Not yours',403);const r=bulkAction(store,b.id,String(req.params.action));send();return {bulk:r}});
 
  // ── Templates ──
  route('get','/api/whatsapp/templates',req=>{const sc=scopeOf(req);const cfg=waConfig(store);

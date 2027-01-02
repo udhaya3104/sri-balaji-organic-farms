@@ -267,6 +267,12 @@ function echo(s:Store,t:Tenants,m:any){
  return msg.media?.metaId?msg.id:null;
 }
 const RANK:Record<string,number>={queued:0,accepted:1,sent:2,delivered:3,read:4};
+/** One failed message is an alert. In a bulk send, numbers not on WhatsApp are normal: one note per send and reason. */
+function failLog(s:Store,m:Row,c:Row|null,detail:string,code:number){
+ if(m.bulkId){let name='';try{name=s.get('wa_bulk',m.bulkId).name}catch{/* gone */}
+  logOnce(s,`bulk:${m.bulkId}:${code}`,3600000,'warn','bulk',`Bulk message "${name}": some messages failed`,detail+' The Bulk messages page shows how many.');return}
+ logEvent(s,'error','send',`Message to ${c?.name||showNumber(m.waId)} failed`,detail,{messageId:m.id,waId:m.waId,outlet:m.outlet,code});
+}
 function statusUpdate(s:Store,st:any){
  const m=byWamid(s,st.id);
  if(!m){if(st.status==='failed')logEvent(s,'error','send',`A message to ${showNumber(digits(st.recipient_id))} failed`,explain(st.errors?.[0]));return}
@@ -282,7 +288,7 @@ function statusUpdate(s:Store,st:any){
   countUsage(s,next,next.pricing.billable?'billable':'free',rate);patch.cost=rate}
  patch.counted=counted;
  s.update('wa_messages',m.id,patch);
- if(kind==='failed'){const c=chatOf(s,m.waId);logEvent(s,'error','send',`Message to ${c?.name||showNumber(m.waId)} failed`,patch.error.title+(patch.error.details?` (${patch.error.details})`:''),{messageId:m.id,waId:m.waId,outlet:m.outlet,code:patch.error.code})}
+ if(kind==='failed')failLog(s,m,chatOf(s,m.waId),patch.error.title+(patch.error.details?` (${patch.error.details})`:''),patch.error.code);
 }
 function templateUpdate(s:Store,field:string,v:any){
  const id=String(v.message_template_id||''),name=String(v.message_template_name||'');if(!id&&!name)return;
@@ -433,7 +439,7 @@ async function sendOne(s:Store,files:Bucket|null,cfg:Row,m:Row){
   if(again){s.update('wa_messages',m.id,{attempts,queue:new Date(Date.now()+[30,120,600,1800][attempts-1]*1000).toISOString(),lastError:err.message});return}
   const failed=s.update('wa_messages',m.id,{status:'failed',queue:null,failedAt:now(),attempts,error:{code:err.code||0,title:err.message,details:err.details||''},counted:{...(m.counted||{}),failed:1}});
   countUsage(s,failed,'failed');
-  logEvent(s,'error','send',`Message to ${c?.name||showNumber(m.waId)} failed`,err.message+(err.details?` (${err.details})`:''),{messageId:m.id,waId:m.waId,outlet:m.outlet,code:err.code||0});
+  failLog(s,m,c,err.message+(err.details?` (${err.details})`:''),err.code||0);
  }
 }
 

@@ -1,28 +1,40 @@
 // Choosing an approved template and filling in its blanks: used by the inbox (one customer) and Bulk messages
 // (many customers, where a blank can also be "each customer's name", "their outlet's phone" and so on).
-import {useMemo,useState} from 'react';
+import {useEffect,useMemo,useState} from 'react';
 import {FileText,Image as ImageIcon,Video,Upload,Check,AlertTriangle,Link2,Phone,CornerDownRight} from 'lucide-react';
 import {apiFetch} from './api';
 import {viewToken} from './views';
-import {type Item} from './wa-api';
+import {fileUrl,type Item} from './wa-api';
 
 export const AUTO_FIELDS=[['@name','Customer\'s name'],['@person','Contact person'],['@outlet','Outlet name'],['@outletPhone','Outlet phone'],['@area','Customer\'s area']];
+/** Blanks with these names fill in by themselves for each customer in a bulk send. */
+const AUTO_BY_NAME:Record<string,string>={customer_name:'@name',name:'@name',contact_person:'@person',person:'@person',outlet_name:'@outlet',outlet:'@outlet',outlet_phone:'@outletPhone',area:'@area'};
+export function autoInput(t:Item|undefined):Item{
+ if(!t)return {};const body=Object.fromEntries((t.needs?.body?.vars||[]).filter((k:string)=>AUTO_BY_NAME[k]).map((k:string)=>[k,AUTO_BY_NAME[k]]));
+ return Object.keys(body).length?{body}:{};
+}
 const label=(t:Item)=>`${t.name} · ${t.language}`;
 export type TemplateValue={templateId:string;input:Item};
 
+function HeaderPhoto({localId,name}:{localId:string;name:string}){
+ const [url,setUrl]=useState('');
+ useEffect(()=>{let live=true;setUrl('');fileUrl(localId).then(u=>{if(live)setUrl(u)},()=>{});return()=>{live=false}},[localId]);
+ return url?<img className="wa-tpl-photo" src={url} alt={name||'Photo at the top'}/>:<div className="wa-tpl-media"><ImageIcon/>{name||'image'}</div>;
+}
 /** The chat bubble as the customer will see it, with the blanks filled in as far as they are known. */
 export function TemplatePreview({t,input,auto}:{t:Item;input:Item;auto?:Record<string,string>}){
  const n=t.needs,fillIn=(text:string,vals:Item)=>String(text||'').replace(/{{\s*([a-z0-9_]+)\s*}}/gi,(_,k)=>{const v=vals?.[k];return v?(auto&&v.startsWith('@')?`[${auto[v]||v}]`:v):`{{${k}}}`});
  return <div className="wa-tpl-preview"><div className="wa-bubble-demo">
   {n.header?.format==='TEXT'&&<b>{fillIn(n.header.text,input.header?.text||{})}</b>}
-  {['IMAGE','VIDEO','DOCUMENT'].includes(n.header?.format)&&<div className="wa-tpl-media">{n.header.format==='IMAGE'?<ImageIcon/>:n.header.format==='VIDEO'?<Video/>:<FileText/>}{input.header?.name||n.header.format.toLowerCase()}</div>}
+  {n.header?.format==='IMAGE'&&(input.header?.localId||t.sampleLocalId)&&<HeaderPhoto localId={input.header?.localId||t.sampleLocalId} name={input.header?.name||t.sampleName||''}/>}
+  {['IMAGE','VIDEO','DOCUMENT'].includes(n.header?.format)&&!(n.header?.format==='IMAGE'&&(input.header?.localId||t.sampleLocalId))&&<div className="wa-tpl-media">{n.header.format==='IMAGE'?<ImageIcon/>:n.header.format==='VIDEO'?<Video/>:<FileText/>}{input.header?.name||n.header.format.toLowerCase()}</div>}
   <p>{fillIn(n.body.text,input.body||{})}</p>
   {n.footer&&<small>{n.footer}</small>}
   {n.buttons.length>0&&<div className="wa-tpl-buttons">{n.buttons.map((b:Item)=><span key={b.index}>{b.type==='URL'?<Link2 size={14}/>:b.type==='PHONE_NUMBER'?<Phone size={14}/>:<CornerDownRight size={14}/>}{b.text}</span>)}</div>}
  </div></div>;
 }
 
-export function TemplateForm({templates,value,change,auto}:{templates:Item[];value:TemplateValue;change:(v:TemplateValue)=>void;auto?:boolean}){
+export function TemplateForm({templates,value,change,auto,preview=true}:{templates:Item[];value:TemplateValue;change:(v:TemplateValue)=>void;auto?:boolean;preview?:boolean}){
  const approved=templates.filter(t=>t.status==='APPROVED');
  const t=approved.find(x=>x.id===value.templateId);
  const [uploading,setUploading]=useState(false),[error,setError]=useState('');
@@ -45,10 +57,10 @@ export function TemplateForm({templates,value,change,auto}:{templates:Item[];val
     {!isAuto&&<input value={v} maxLength={group==='buttons'?200:1024} placeholder={group==='body'?(t?.needs.body.examples?.[k]||'Text'):'Text'} onChange={e=>put(e.target.value)}/>}</span></label>;
  };
  return <div className="wa-tpl-form">
-  <label className="wa-field">Template<select value={value.templateId} onChange={e=>change({templateId:e.target.value,input:{}})}><option value="">Choose an approved template</option>
+  <label className="wa-field">Template<select value={value.templateId} onChange={e=>change({templateId:e.target.value,input:auto?autoInput(approved.find(x=>x.id===e.target.value)):{}})}><option value="">Choose an approved template</option>
    {['UTILITY','MARKETING','AUTHENTICATION'].map(cat=>{const list=approved.filter(x=>x.category===cat);return list.length?<optgroup key={cat} label={cat==='UTILITY'?'Utility (bills, updates)':cat==='MARKETING'?'Marketing (offers)':'Authentication'}>{list.map(x=><option key={x.id} value={x.id}>{label(x)}</option>)}</optgroup>:null})}
   </select>{!approved.length&&<small className="wa-bad"><AlertTriangle size={15}/> No approved templates yet. Make one in WhatsApp → Message Templates.</small>}</label>
-  {t&&<div className="wa-tpl-grid">
+  {t&&<div className={'wa-tpl-grid'+(preview?'':' solo')}>
    <div className="wa-tpl-blanks">
     {t.category==='MARKETING'&&<p className="iv-note"><AlertTriangle/><span>Marketing template: about ₹0.86 a message, and only customers who agreed to offers get it.</span></p>}
     {['IMAGE','VIDEO','DOCUMENT'].includes(t.needs.header?.format)&&<div className="wa-field">{t.needs.header.format==='IMAGE'?'Photo':t.needs.header.format==='VIDEO'?'Video':'Document (PDF)'} at the top
@@ -60,7 +72,7 @@ export function TemplateForm({templates,value,change,auto}:{templates:Item[];val
     {t.needs.buttons.filter((b:Item)=>b.vars.length).map((b:Item)=>blank(b.vars[0],`Link in "${b.text}"`,'buttons',String(b.index)))}
     {!t.needs.body.vars.length&&!t.needs.header?.vars?.length&&!['IMAGE','VIDEO','DOCUMENT'].includes(t.needs.header?.format)&&<p className="fin-muted">Nothing to fill in: this template is sent as it is.</p>}
    </div>
-   <TemplatePreview t={t} input={input} auto={auto?autoNames:undefined}/>
+   {preview&&<TemplatePreview t={t} input={input} auto={auto?autoNames:undefined}/>}
   </div>}
  </div>;
 }

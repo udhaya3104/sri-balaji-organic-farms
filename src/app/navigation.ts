@@ -92,7 +92,7 @@ export const navigation: Group[] = [
   {title:'WhatsApp', icon:MessageCircle, items:[
     {path:'whatsapp/inbox', title:'WhatsApp Inbox', page:'whatsapp'},
     {path:'whatsapp/templates', title:'Message Templates', page:'whatsapp'},
-    {path:'whatsapp/campaigns', title:'Campaigns', page:'campaigns', create:'campaign'},
+    {path:'whatsapp/campaigns', title:'Bulk Messages', page:'campaigns'},
     {path:'whatsapp/automations', title:'Automations', page:'automations'},
     {path:'whatsapp/usage', title:'Usage & Billing', page:'settings'},
     {path:'whatsapp/logs', title:'Failed & Logs', page:'settings'},
