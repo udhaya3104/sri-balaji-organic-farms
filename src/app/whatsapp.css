@@ -1,4 +1,6 @@
 /* WhatsApp section (src/app/whatsapp.tsx and wa-*.tsx). Builds on kit.css, finance.css and franchises.css. */
+/* Plain buttons start flat. :where() keeps this weak, so every .wa-* rule below wins (inventory.css leaves .wa out of its own button reset). */
+.wa button:where(:not(.iv-btn,[aria-pressed=true],.iv-review)){background:transparent;border:0}
 .wa .wa-steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(560px,100%),1fr));gap:18px;align-items:start}
 .wa .wa-steps>.fr-wide{grid-column:1/-1}
 .wa .wa-step{display:grid;gap:14px}
@@ -25,7 +27,7 @@
 .wa .wa-after li span{color:#6a5d50}
 
 .wa .wa-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:14px 18px}
-.wa .wa-field{display:grid;gap:6px;font-weight:700;font-size:14px;color:#3b2f24}
+.wa .wa-field{display:grid;gap:6px;align-content:start;font-weight:700;font-size:14px;color:#3b2f24}
 .wa .wa-field em{font-style:normal;font-weight:500;color:#7a6c5d}
 .wa .wa-field input{font-size:15px}
 .wa .wa-field small{font-weight:500;color:#6f6254;line-height:1.45}
@@ -98,3 +100,164 @@
  .wa .wa-copy-line .iv-btn{flex:1}
  .wa .wa-saved .fin-link{margin-left:0}
 }
+
+/* Inbox */
+.wa .wa-inbox{display:grid;grid-template-columns:minmax(320px,400px) 1fr;height:calc(100vh - 290px);min-height:580px;border:1px solid #e3dbd0;border-radius:16px;overflow:hidden;background:#fffdf9}
+.wa .wa-list{display:flex;flex-direction:column;border-right:1px solid #e6ddd0;min-height:0;background:#fffdf9}
+.wa .wa-list-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 8px}
+.wa .wa-list-head h2{margin:0;font-size:20px}
+.wa .wa-search{display:flex;align-items:center;gap:8px;margin:4px 16px 8px;padding:0 12px;border:1px solid #ddd3c6;border-radius:10px;background:#f8f5ef}
+.wa .wa-search input{border:0;background:none;flex:1;padding:10px 0;font-size:14.5px;outline:none;min-width:0}
+.wa .wa-chips{display:flex;flex-wrap:wrap;gap:6px;padding:0 16px 8px}
+.wa .wa-chips button{border:1px solid #ddd3c6;background:#fff;border-radius:999px;padding:5px 11px;font-size:13px;font-weight:700;color:#4b4036;cursor:pointer}
+.wa .wa-chips button[aria-pressed=true]{background:#1f6b3a;border-color:#1f6b3a;color:#fff}
+.wa .wa-list select.wa-outlet-pick{width:auto;max-width:none;margin:0 16px 8px;padding:8px 10px;border-radius:10px;border:1px solid #ddd3c6;font-weight:600}
+.wa .wa-chats{flex:1;overflow-y:auto;border-top:1px solid #eee7dc}
+.wa .wa-chat{display:flex;gap:11px;width:100%;text-align:left;border:0;border-bottom:1px solid #f1ebe2;background:none;padding:11px 16px;cursor:pointer;align-items:flex-start}
+.wa .wa-chat:hover{background:#faf6ef}
+.wa .wa-chat.on{background:#eef6ea}
+.wa .wa-chat .cu-avatar{flex:none;width:44px;height:44px}
+.wa .wa-chat-main{display:grid;grid-template-columns:minmax(0,1fr);gap:3px;flex:1;min-width:0}
+.wa .wa-chat-top{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.wa .wa-chat-top b{font-size:15px;color:#221b14;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wa .wa-chat-top small{font-size:12px;color:#8a7c6c;white-space:nowrap}
+.wa .wa-chat.unread .wa-chat-top small{color:#1f8a44;font-weight:800}
+.wa .wa-chat-bottom{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.wa .wa-preview{flex:1;display:flex;gap:4px;align-items:center;font-size:13.5px;color:#6a5d50;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
+.wa .wa-preview svg{flex:none;color:#8a7c6c}
+.wa .wa-chat.unread .wa-preview{color:#221b14;font-weight:700}
+.wa .wa-unread{flex:none;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:#25a244;color:#fff;font-style:normal;font-size:12.5px;font-weight:800;display:grid;place-items:center}
+.wa .wa-chat-tags{display:flex;flex-wrap:wrap;gap:4px}
+.wa .wa-tag{font-style:normal;display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:700;border-radius:6px;padding:2px 7px;background:#f1ece3;color:#5b4d3f}
+.wa .wa-tag.new{background:#e1effa;color:#1d4f73}
+.wa .wa-tag.done{background:#e6e3de;color:#5d574f}
+.wa .wa-tag.bad{background:#fde3dc;color:#9a2a12}
+.wa .wa-tag.ok{background:#e2f1dc;color:#17501f}
+.wa .wa-tag.closed{background:#fff1d9;color:#7a4b0c}
+.wa .wa-none{display:grid;justify-items:center;text-align:center;gap:6px;padding:40px 24px;color:#6a5d50}
+.wa .wa-none svg{width:40px;height:40px;color:#b8a992}
+.wa .wa-pad{padding:16px}
+.wa .wa-muted{color:#7a6c5d}
+
+.wa .wa-room{display:flex;flex-direction:column;min-width:0;min-height:0;background:#f3eee6}
+.wa .wa-empty-room{margin:auto;display:grid;justify-items:center;gap:6px;text-align:center;color:#6a5d50}
+.wa .wa-empty-room svg{width:54px;height:54px;color:#b8a992}
+.wa .wa-empty-room h3{margin:4px 0 0}
+.wa .wa-room-head{display:flex;align-items:center;gap:12px;padding:10px 16px;background:#fffdf9;border-bottom:1px solid #e6ddd0}
+.wa .wa-room-head .cu-avatar{width:44px;height:44px;flex:none}
+.wa .wa-back{display:none;border:0;background:none;cursor:pointer;padding:4px}
+.wa .wa-who{display:grid;gap:2px;min-width:0;margin-right:auto}
+.wa .wa-who b{font-size:16px}
+.wa .wa-who>span:not(.wa-chat-tags){font-size:13px;color:#6a5d50}
+.wa .wa-room-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.wa .wa-room-tools select{width:auto;max-width:230px;padding:9px 10px;border-radius:10px;border:1px solid #ddd3c6;font-weight:600}
+.wa .wa-thread{flex:1;overflow-y:auto;padding:14px 6% 18px;display:flex;flex-direction:column;gap:4px;background:#efe8dc radial-gradient(#e6ddcd 1px,transparent 1px) 0 0/22px 22px}
+.wa .wa-day{display:flex;justify-content:center;margin:10px 0 6px}
+.wa .wa-day span{background:#fffdf9;border-radius:8px;padding:4px 12px;font-size:12.5px;font-weight:700;color:#5f5448;box-shadow:0 1px 2px #0000000f}
+.wa .wa-msg{display:flex;align-items:center;gap:6px;max-width:72%}
+.wa .wa-msg.in{align-self:flex-start}
+.wa .wa-msg.out{align-self:flex-end;flex-direction:row-reverse}
+.wa .wa-msg.flash .wa-bubble{box-shadow:0 0 0 3px #f2c14e}
+.wa .wa-bubble{position:relative;background:#fff;border-radius:12px;padding:7px 10px 5px;box-shadow:0 1px 1.5px #0000001a;min-width:90px;display:grid;gap:5px}
+.wa .wa-msg.in .wa-bubble{border-top-left-radius:4px}
+.wa .wa-msg.out .wa-bubble{background:#d9f4cf;border-top-right-radius:4px}
+.wa .wa-bubble.failed{background:#fdebe6!important}
+.wa .wa-bubble p{margin:0;font-size:14.5px;line-height:1.42;white-space:pre-wrap;overflow-wrap:anywhere;color:#1c1712}
+.wa .wa-bubble a{color:#0b6aa2}
+.wa .wa-meta{display:flex;justify-content:flex-end;align-items:center;gap:4px;font-size:11.5px;color:#7a6f63}
+.wa .wa-meta em{font-style:normal;margin-right:auto;padding-right:10px;color:#6b8a62;font-weight:700}
+.wa .wa-tick{color:#7a6f63}
+.wa .wa-tick.read{color:#1c8ad6}
+.wa .wa-tick.bad{color:#c2321a}
+.wa .wa-kind,.wa .wa-fwd{display:flex;align-items:center;gap:4px;font-size:11.5px;font-weight:700;color:#6b8a62}
+.wa .wa-fwd{color:#8a7c6c;font-style:italic}
+.wa .wa-reaction{position:absolute;bottom:-12px;right:10px;background:#fff;border-radius:999px;padding:0 5px;font-size:14px;box-shadow:0 1px 3px #0002}
+.wa .wa-reply-btn{opacity:0;border:0;background:#fffdf9;border-radius:50%;width:30px;height:30px;display:grid;place-items:center;cursor:pointer;color:#5b4d3f;box-shadow:0 1px 3px #0002;flex:none}
+.wa .wa-msg:hover .wa-reply-btn,.wa .wa-reply-btn:focus-visible{opacity:1}
+.wa .wa-quote{display:grid;gap:1px;text-align:left;border:0;border-left:4px solid #1f8a44;background:#0000000d;border-radius:7px;padding:5px 9px;cursor:pointer;font-size:13px;max-width:100%}
+.wa .wa-quote.out{border-left-color:#7b5cc4}
+.wa .wa-quote b{font-size:12.5px;color:#1f6b3a}
+.wa .wa-quote.out b{color:#5b3fa8}
+.wa .wa-quote span{color:#4d4238;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:420px}
+.wa .wa-quote.missing{font-size:12.5px;color:#7a6c5d;cursor:default}
+.wa .wa-img{border:0;padding:0;background:none;cursor:zoom-in;border-radius:9px;overflow:hidden;display:block}
+.wa .wa-img img{display:block;max-width:330px;max-height:330px;object-fit:cover}
+.wa .wa-img.sticker img{max-width:140px;background:none}
+.wa .wa-video{max-width:340px;max-height:300px;border-radius:9px;background:#000}
+.wa .wa-audio{display:flex;align-items:center;gap:8px;min-width:280px}
+.wa .wa-audio audio{height:38px;flex:1}
+.wa .wa-audio.voice svg{color:#1f8a44}
+.wa .wa-media-wait{width:240px;height:150px;border-radius:9px;background:linear-gradient(90deg,#eee7dc,#f8f3ec,#eee7dc);background-size:200% 100%;animation:wa-shimmer 1.2s infinite}
+@keyframes wa-shimmer{to{background-position:-200% 0}}
+.wa .wa-file{display:flex;align-items:center;gap:10px;border:0;text-align:left;background:#0000000a;border-radius:9px;padding:9px 12px;color:#2d251d;text-decoration:none;cursor:pointer;min-width:220px;font:inherit}
+.wa .wa-file>svg:first-child{flex:none;width:28px;height:28px;color:#a2521b}
+.wa .wa-file span{display:grid;gap:1px;min-width:0;margin-right:auto}
+.wa .wa-file b{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wa .wa-file small{font-size:12px;color:#7a6c5d}
+.wa .wa-file.loading{cursor:default}
+.wa .wa-fail{display:flex;align-items:center;gap:6px;font-size:12.5px;color:#9a2a12;font-weight:600;border-top:1px solid #f0c9bd;padding-top:5px}
+.wa .wa-fail button{margin-left:auto;display:inline-flex;gap:4px;align-items:center;border:1px solid #e3a896;background:#fff;border-radius:7px;padding:3px 8px;cursor:pointer;font-weight:700;color:#9a2a12}
+.wa .wa-tpl-buttons{display:grid;gap:4px;border-top:1px solid #0000001a;padding-top:5px}
+.wa .wa-tpl-buttons span{display:flex;justify-content:center;align-items:center;gap:5px;color:#0b6aa2;font-weight:700;font-size:13.5px}
+
+.wa .wa-composer{background:#fffdf9;border-top:1px solid #e6ddd0;padding:10px 14px;display:grid;gap:8px}
+.wa .wa-type{display:flex;align-items:flex-end;gap:8px}
+.wa .wa-type textarea{flex:1 1 auto;width:100%;min-width:0;max-width:none;resize:none;border:1px solid #ddd3c6;border-radius:22px;padding:11px 16px;font:inherit;font-size:15px;line-height:1.4;max-height:160px;outline:none;background:#fff}
+.wa .wa-type textarea:focus{border-color:#1f8a44;box-shadow:0 0 0 3px #1f8a4422}
+.wa .wa-icon-btn{border:0;background:none;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;cursor:pointer;color:#5b4d3f;flex:none}
+.wa .wa-icon-btn:hover{background:#f1ece3}
+.wa .wa-send{border:0;width:46px;height:46px;border-radius:50%;background:#1f8a44;color:#fff;display:grid;place-items:center;cursor:pointer;flex:none}
+.wa .wa-send:disabled{opacity:.6;cursor:default}
+.wa .wa-replying{display:flex;align-items:center;gap:8px;background:#f4efe7;border-radius:10px;padding:6px 8px}
+.wa .wa-replying .wa-quote{flex:1;cursor:default}
+.wa .wa-replying button:last-child{border:0;background:none;cursor:pointer;color:#5b4d3f}
+.wa .wa-attach{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.wa .wa-attach input{flex:1;min-width:200px;padding:10px 12px;border-radius:10px;border:1px solid #ddd3c6}
+.wa .wa-recording{display:flex;align-items:center;gap:10px}
+.wa .wa-recording b{margin-right:auto;color:#9a2a12}
+.wa .wa-rec-dot{width:12px;height:12px;border-radius:50%;background:#d43a1d;animation:wa-pulse 1s infinite}
+@keyframes wa-pulse{50%{opacity:.3}}
+.wa .wa-closed{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#fff7ea;border:1px solid #edd3a8;border-radius:12px;padding:10px 14px;color:#5a3d0f;font-size:14px}
+.wa .wa-closed>svg{flex:none;color:#a86a0d}
+.wa .wa-closed span{flex:1 1 300px}
+.wa .wa-readonly{display:flex;align-items:center;justify-content:center;gap:8px;padding:14px;background:#fffdf9;border-top:1px solid #e6ddd0;color:#6a5d50;font-weight:700}
+.wa .wa-send-error{display:flex;align-items:center;gap:6px;margin:0}
+.wa .wa-send-error button{margin-left:auto;border:0;background:none;cursor:pointer;color:inherit}
+.wa-lightbox{position:fixed;inset:0;z-index:60;background:#000000d9;display:grid;place-items:center;align-content:center;gap:10px;padding:30px;cursor:zoom-out}
+.wa-lightbox img{max-width:92vw;max-height:84vh;border-radius:8px}
+.wa-lightbox p{color:#fff;margin:0;font-size:15px}
+.wa-lightbox button{position:absolute;top:16px;right:16px;border:0;background:#ffffff26;color:#fff;border-radius:50%;width:42px;height:42px;display:grid;place-items:center;cursor:pointer}
+
+/* Template form */
+.wa .wa-tpl-form{display:grid;gap:14px}
+.wa .wa-tpl-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,380px);gap:18px;align-items:start}
+.wa .wa-tpl-blanks{display:grid;gap:12px}
+.wa .wa-blank{display:flex;gap:6px}
+.wa .wa-blank select{flex:none;max-width:190px;padding:8px;border-radius:10px;border:1px solid #ddd3c6;font-weight:600}
+.wa .wa-blank input{flex:1;min-width:0}
+.wa .wa-upload{display:inline-flex;align-items:center;gap:8px;border:1px dashed #c9bba8;border-radius:10px;padding:10px 14px;cursor:pointer;font-weight:700;color:#4b4036;background:#fbf8f3}
+.wa .wa-tpl-preview{background:#efe8dc radial-gradient(#e6ddcd 1px,transparent 1px) 0 0/22px 22px;border-radius:14px;padding:16px;position:sticky;top:0}
+.wa .wa-bubble-demo{background:#fff;border-radius:12px;border-top-left-radius:4px;padding:9px 11px;display:grid;gap:6px;box-shadow:0 1px 1.5px #0000001a}
+.wa .wa-bubble-demo p{margin:0;white-space:pre-wrap;font-size:14.5px;line-height:1.42;overflow-wrap:anywhere}
+.wa .wa-bubble-demo small{color:#7a6f63}
+.wa .wa-tpl-media{display:flex;align-items:center;justify-content:center;gap:8px;height:120px;border-radius:9px;background:#f1ece3;color:#7a6c5d;font-weight:700;text-transform:capitalize}
+
+@media(max-width:1100px){
+ .wa .wa-inbox{grid-template-columns:1fr;height:calc(100vh - 230px)}
+ .wa .wa-inbox.has-chat .wa-list{display:none}
+ .wa .wa-inbox:not(.has-chat) .wa-room{display:none}
+ .wa .wa-back{display:block}
+ .wa .wa-room-head{flex-wrap:wrap;gap:8px 10px;padding:10px 12px}
+ .wa .wa-who{flex:1 1 calc(100% - 110px)}
+ .wa .wa-who>span:not(.wa-chat-tags){font-size:12px}
+ .wa .wa-room-tools{width:100%}
+ .wa .wa-room-tools select{flex:1;max-width:none}
+ .wa .wa-thread{padding:10px 10px 14px}
+ .wa .wa-img img{max-width:240px}
+ .wa .wa-audio{min-width:220px}
+ .wa .wa-msg{max-width:88%}
+ .wa .wa-tpl-grid{grid-template-columns:1fr}
+}
+.wa .wa-bar{display:flex;align-items:center;gap:12px}
+.wa .wa-bar>:first-child{flex:1;min-width:0}
+.wa .wa-h2{display:flex;align-items:center;gap:9px}

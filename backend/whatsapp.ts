@@ -369,7 +369,7 @@ async function uploadToMeta(s:Store,files:Bucket|null,cfg:Row,localId:string){
 // ───────────────────────── Sending ─────────────────────────
 export type Outgoing={waId:string;outlet?:string;claim?:boolean;type:'text'|'image'|'video'|'audio'|'document'|'sticker'|'template';
  body?:string;media?:{localId?:string;link?:string;mime?:string;name?:string;voice?:boolean};
- template?:{name:string;language:string;category?:string;components:any[];preview?:string;header?:Record<string,any>|null};
+ template?:{name:string;language:string;category?:string;components:any[];preview?:string;header?:Record<string,any>|null;buttons?:string[]};
  contextId?:string;source:string;sentBy?:string;sentByName?:string;key?:string;due?:string;bulkId?:string;ref?:Record<string,string>};
 /** Puts a message in the sending line. The line sends in order and tries again after a network hiccup. */
 export function enqueue(s:Store,t:Tenants,o:Outgoing):Row{
@@ -389,7 +389,11 @@ function payload(m:Row){
  const base:Record<string,any>={messaging_product:'whatsapp',recipient_type:'individual',to:m.waId};
  if(m.contextId)base.context={message_id:m.contextId};
  if(m.type==='text')return {...base,type:'text',text:{body:m.body,preview_url:/https?:\/\//.test(m.body)}};
- if(m.type==='template')return {...base,type:'template',template:{name:m.template.name,language:{code:m.template.language},...(m.template.components?.length?{components:m.template.components}:{})}};
+ if(m.type==='template'){
+  const h=m.template.header,components=[...(m.template.components||[])];
+  if(h&&['image','video','document'].includes(h.type))components.unshift({type:'header',parameters:[{type:h.type,[h.type]:{...(h.metaId?{id:h.metaId}:{link:h.link}),...(h.type==='document'?{filename:h.name||'document.pdf'}:{})}}]});
+  return {...base,type:'template',template:{name:m.template.name,language:{code:m.template.language},...(components.length?{components}:{})}};
+ }
  const media:Record<string,any>=m.media?.metaId?{id:m.media.metaId}:{link:m.media?.link};
  if(m.body&&!['audio','sticker'].includes(m.type))media.caption=m.body;
  if(m.type==='document')media.filename=m.media?.name||'document.pdf';
@@ -416,6 +420,7 @@ async function sendOne(s:Store,files:Bucket|null,cfg:Row,m:Row){
  if(c?.optedOut&&m.source!=='test'){s.update('wa_messages',m.id,{status:'failed',queue:null,failedAt:now(),error:{code:0,title:'Not sent: the customer sent STOP.',details:''}});return}
  try{
   if(m.media?.localId&&!m.media.metaId)m=s.update('wa_messages',m.id,{media:{...m.media,metaId:await uploadToMeta(s,files,cfg,m.media.localId)}});
+  if(m.template?.header?.localId&&!m.template.header.metaId)m=s.update('wa_messages',m.id,{template:{...m.template,header:{...m.template.header,metaId:await uploadToMeta(s,files,cfg,m.template.header.localId)}}});
   const res=await graph(cfg,`${cfg.phoneNumberId}/messages`,{method:'POST',json:payload(m)});
   s.update('wa_messages',m.id,{wamid:String(res.messages?.[0]?.id||'')||null,status:'accepted',acceptedAt:now(),queue:null,attempts:(m.attempts||0)+1,lastError:null});
  }catch(e){
@@ -425,6 +430,35 @@ async function sendOne(s:Store,files:Bucket|null,cfg:Row,m:Row){
   countUsage(s,failed,'failed');
   logEvent(s,'error','send',`Message to ${c?.name||showNumber(m.waId)} failed`,err.message+(err.details?` (${err.details})`:''),{messageId:m.id,waId:m.waId,outlet:m.outlet,code:err.code||0});
  }
+}
+
+// ───────────────────────── Filling in a template ─────────────────────────
+const part=(t:Row,type:string)=>(t.components||[]).find((c:any)=>String(c.type).toUpperCase()===type);
+const varsIn=(text:string,named:boolean)=>[...new Set([...String(text||'').matchAll(named?/{{\s*([a-z_][a-z0-9_]*)\s*}}/g:/{{\s*(\d+)\s*}}/g)].map(m=>m[1]))].sort((a,b)=>named?0:Number(a)-Number(b));
+/** What a template asks for: header text or media, body variables and button variables. */
+export function templateNeeds(t:Row){
+ const named=String(t.format||'').toUpperCase()==='NAMED',header=part(t,'HEADER'),body=part(t,'BODY'),buttons=part(t,'BUTTONS');
+ return {named,header:header?{format:String(header.format||'TEXT').toUpperCase(),text:header.text||'',vars:header.format&&String(header.format).toUpperCase()!=='TEXT'?[]:varsIn(header.text,named),example:header.example?.header_text?.[0]||''}:null,
+  body:{text:body?.text||'',vars:varsIn(body?.text,named),examples:body?.example?.body_text?.[0]||[]},footer:part(t,'FOOTER')?.text||'',
+  buttons:(buttons?.buttons||[]).map((b:any,index:number)=>({index,type:String(b.type||'').toUpperCase(),text:b.text||'',url:b.url||'',phone:b.phone_number||'',vars:String(b.type).toUpperCase()==='URL'?varsIn(b.url,named):[]}))};
+}
+const fill=(text:string,values:Record<string,string>)=>String(text||'').replace(/{{\s*([a-z0-9_]+)\s*}}/gi,(_,k)=>values[k]??`{{${k}}}`);
+export type TemplateInput={header?:{text?:Record<string,string>;localId?:string;link?:string;name?:string};body?:Record<string,string>;buttons?:Record<string,string>};
+/** Builds what Meta needs to send the template, and the text the chat shows. Every variable must have a value. */
+export function buildTemplate(t:Row,input:TemplateInput){
+ requireThat(t.status==='APPROVED','This template is not approved by Meta yet');
+ const need=templateNeeds(t),components:any[]=[],body=input.body||{},param=(k:string,v:string)=>({type:'text',text:v,...(need.named?{parameter_name:k}:{})});
+ const value=(k:string,v:any,where:string)=>{const x=String(v??'').trim();requireThat(x,`Fill in ${where} {{${k}}}`);requireThat(x.length<=1024&&!/\n{3,}|\t| {5,}/.test(x),`${where} {{${k}}} is too long or has too many spaces or new lines`);return x};
+ let header:Record<string,any>|null=null;
+ if(need.header){
+  if(need.header.format==='TEXT'){if(need.header.vars.length){const vals=Object.fromEntries(need.header.vars.map(k=>[k,value(k,input.header?.text?.[k],'the heading')]));components.push({type:'header',parameters:need.header.vars.map(k=>param(k,vals[k]))});header={type:'text',text:fill(need.header.text,vals)}}else header={type:'text',text:need.header.text}}
+  else if(['IMAGE','VIDEO','DOCUMENT'].includes(need.header.format)){requireThat(input.header?.localId||input.header?.link,`Add the ${need.header.format.toLowerCase()} for the top of this template`);header={type:need.header.format.toLowerCase(),localId:input.header?.localId||'',link:input.header?.link||'',name:input.header?.name||''}}
+ }
+ const vals=Object.fromEntries(need.body.vars.map(k=>[k,value(k,body[k],'the message')]));
+ if(need.body.vars.length)components.push({type:'body',parameters:need.body.vars.map(k=>param(k,vals[k]))});
+ for(const b of need.buttons)if(b.vars.length){const v=value(b.vars[0],input.buttons?.[String(b.index)],`the "${b.text}" button`);components.push({type:'button',sub_type:'url',index:String(b.index),parameters:[{type:'text',text:v}]})}
+ const preview=[header?.type==='text'?'*'+header.text+'*':'',fill(need.body.text,vals),need.footer?'_'+need.footer+'_':''].filter(Boolean).join('\n\n');
+ return {name:t.name,language:t.language,category:String(t.category||'').toLowerCase(),components,header:header&&header.type!=='text'?header:null,preview,buttons:need.buttons.map(b=>b.text).filter(Boolean)};
 }
 
 // ───────────────────────── Connection check and templates ─────────────────────────

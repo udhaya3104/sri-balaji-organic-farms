@@ -162,3 +162,19 @@ test('WhatsApp: webhook check, secrets kept back, chats go to the right outlet, 
   assert.equal((await s.call('/api/whatsapp/chats/919000000001/send',{method:'POST',cookie:hq.cookie,csrf:hq.csrf,body:{body:'x'}})).status,403);
  }finally{await s.close()}
 });
+
+test('A template is filled in: heading photo, message blanks and a link button; a missing blank is refused',async()=>{
+ const {buildTemplate,templateNeeds}=await import('../backend/whatsapp.ts');
+ const t={id:'9',name:'bill_ready',language:'en',status:'APPROVED',category:'UTILITY',components:[
+  {type:'HEADER',format:'IMAGE'},{type:'BODY',text:'Vanakkam {{1}}, your bill {{2}} from {{3}} is ready.'},{type:'FOOTER',text:'Sai Balaji Organic Farms'},
+  {type:'BUTTONS',buttons:[{type:'URL',text:'View bill',url:'https://saibalaji.socialmm.in/b/{{1}}'},{type:'QUICK_REPLY',text:'Thanks'}]}]};
+ const need=templateNeeds(t);
+ assert.deepEqual(need.body.vars,['1','2','3']);assert.equal(need.header?.format,'IMAGE');assert.deepEqual(need.buttons[0].vars,['1']);
+ const built=buildTemplate(t,{header:{localId:'file-1',name:'bill.jpg'},body:{'1':'Ravi','2':'SB-P-0142','3':'Porur'},buttons:{'0':'abc123'}});
+ assert.deepEqual(built.components,[{type:'body',parameters:[{type:'text',text:'Ravi'},{type:'text',text:'SB-P-0142'},{type:'text',text:'Porur'}]},{type:'button',sub_type:'url',index:'0',parameters:[{type:'text',text:'abc123'}]}]);
+ assert.equal(built.header?.localId,'file-1');assert.match(built.preview,/Vanakkam Ravi, your bill SB-P-0142 from Porur is ready\./);
+ assert.throws(()=>buildTemplate(t,{header:{localId:'f'},body:{'1':'Ravi','2':'','3':'x'},buttons:{'0':'a'}}),/Fill in the message \{\{2\}\}/);
+ assert.throws(()=>buildTemplate({...t,status:'PENDING'},{}),/not approved/);
+ const named=buildTemplate({id:'n',name:'hi',language:'ta',status:'APPROVED',category:'MARKETING',format:'NAMED',components:[{type:'BODY',text:'Hi {{customer}}'}]},{body:{customer:'Lakshmi'}});
+ assert.deepEqual(named.components[0].parameters[0],{type:'text',text:'Lakshmi',parameter_name:'customer'});
+});

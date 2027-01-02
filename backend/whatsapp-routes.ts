@@ -6,7 +6,7 @@ import {HQ,type Tenants} from './franchise.ts';
 import {can} from './service.ts';
 import {type Bucket} from './object-store.ts';
 import {configView,saveConfig,renewVerifyToken,checkConnection,syncTemplates,outlets,publicBase,enqueue,pump,waConfig,ready,
- windowOpen,showNumber,chatOf,ensureChat,waNumber,keepMedia,readMedia,logEvent,MEDIA_LIMIT,DEFAULT_RATES,type Outgoing} from './whatsapp.ts';
+ windowOpen,showNumber,chatOf,ensureChat,waNumber,keepMedia,readMedia,logEvent,MEDIA_LIMIT,DEFAULT_RATES,buildTemplate,templateNeeds,type Outgoing} from './whatsapp.ts';
 
 type Scope={all:boolean;outlets:string[];write:boolean;home:string;owner:boolean};
 /** Who sees which chats: Head Office's owner every outlet, other Head Office staff Head Office's, a franchise its own. */
@@ -126,6 +126,27 @@ export function whatsappRoutes(app:express.Express,store:Store,tenants:Tenants,f
   if(m.type!=='template')requireThat(windowOpen(chatOf(store,m.waId)),'More than 24 hours have passed since this customer last wrote: send an approved template instead',409);
   store.update('wa_messages',m.id,{status:'queued',queue:new Date().toISOString(),error:null,attempts:0,retriedBy:req.actor.id});send();return {ok:true}});
 
+ // A chat with a number nobody has written from yet (it opens with a template).
+ route('post','/api/whatsapp/chats',req=>{const sc=scopeOf(req);requireThat(sc.write,'Read only',403);
+  const waId=waNumber(req.body?.number),outlet=sc.all&&req.body?.outlet?String(req.body.outlet):sc.home;
+  requireThat(outlets(tenants).some(o=>o.id===outlet),'Choose an outlet');
+  const had=chatOf(store,waId);if(had){requireThat(sees(sc,had.outlet),`This number's chat belongs to ${name(had.outlet)}`,409);return chatView(had)}
+  const c=ensureChat(store,tenants,waId,{outlet,name:String(req.body?.name||'').trim().slice(0,80)});return chatView(c)});
+ route('post','/api/whatsapp/chats/:id/template',req=>{
+  const {sc,c}=chatFor(req);requireThat(sc.write,'Read only',403);
+  const t=store.get('wa_templates',String(req.body?.templateId||''));
+  const msg=enqueue(store,tenants,{waId:c.id,type:'template',template:buildTemplate(t,req.body?.input||{}),source:'inbox',...who(req)});send();return {message:clean(msg)};
+ });
+ // A photo, video or document for the top of a template (inbox, bulk messages).
+ route('post','/api/whatsapp/files',async req=>{const sc=scopeOf(req);requireThat(sc.write,'Read only',403);
+  const bytes:Buffer=Buffer.isBuffer(req.body)?req.body:Buffer.alloc(0);requireThat(bytes.length,'Choose a file');
+  const fileName=String(req.query.name||'file').replace(/[\\/\r\n"]/g,'').slice(0,120)||'file',kind=sniff(bytes,fileName);
+  requireThat(kind&&['image','video','document'].includes(kind.type==='sticker'?'':kind.type),'Use a JPG or PNG photo, an MP4 video or a PDF');
+  requireThat(bytes.length<=LIMITS[kind!.type],`Too big for WhatsApp (largest ${Math.round(LIMITS[kind!.type]/1048576)} MB)`);
+  return {localId:await keepMedia(store,files,{bytes,mime:kind!.mime,name:fileName}),type:kind!.type,mime:kind!.mime,name:fileName};
+ },express.raw({type:'application/octet-stream',limit:'17mb'}));
+ route('get','/api/whatsapp/files/:id',async(req,res)=>{scopeOf(req);const f=await readMedia(store,files,String(req.params.id));res.set({'Content-Type':f.mime,'Cache-Control':'private, max-age=86400'}).send(f.bytes)});
+
  // ── Failed messages and the log ──
  route('get','/api/whatsapp/events',req=>{const sc=scopeOf(req);requireThat(sc.owner,'Owner only',403);
   const level=String(req.query.level||''),kind=String(req.query.kind||'');
@@ -140,7 +161,7 @@ export function whatsappRoutes(app:express.Express,store:Store,tenants:Tenants,f
  });
 
  // ── Templates ──
- route('get','/api/whatsapp/templates',req=>{scopeOf(req);return {templates:store.all('wa_templates').filter(t=>t.status!=='DELETED'),syncedAt:waConfig(store).templatesSyncedAt||''}});
+ route('get','/api/whatsapp/templates',req=>{scopeOf(req);return {templates:store.all('wa_templates').filter(t=>t.status!=='DELETED').map(t=>({...t,needs:templateNeeds(t)})),syncedAt:waConfig(store).templatesSyncedAt||''}});
  route('post','/api/whatsapp/templates/sync',async req=>{hqOwner(req,true);const n=await syncTemplates(store);return {count:n,templates:store.all('wa_templates').filter(t=>t.status!=='DELETED')}});
 }
 export type {Outgoing};

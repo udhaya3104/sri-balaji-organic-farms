@@ -111,7 +111,7 @@ body:has(.iv-modal[open]){overflow:hidden}
 @media(max-width:1220px){.iv .iv-categories{grid-template-columns:repeat(3,minmax(0,1fr))}.iv-categories img{height:76px}.iv-hero>.iv-stat svg{width:21px}.iv .iv-head>div{margin-left:0}.iv .iv-head{justify-content:space-between}}
 @media(max-width:800px){.stock-shell .page-content{padding:5px 11px 96px}.stock-shell .header-location{display:none}.stock-shell .topbar{padding:0 12px}.iv-crumb{font-size:12px}.iv{gap:10px;font-size:13px}.iv .iv-head>div{width:100%;gap:6px}.iv .iv-head>div button{flex:auto}.iv .iv-hero{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:15px}.iv .iv-eggs{display:none}.iv .iv-title{grid-column:1/-1}.iv-hero>.iv-stat{padding-left:8px}.iv-hero .iv-stat small{font-size:10px}.iv .iv-categories{grid-template-columns:repeat(2,minmax(0,1fr))}.iv-categories img{width:39%;height:58px}.iv-categories small{font-size:10px}.iv-categories strong{font-size:19px}.iv-modal-head{padding:12px;gap:7px;min-height:70px;font-size:12px}.iv .iv-modal-head h2{font-size:22px}.iv-scroll{padding:14px}.iv .iv-foot{padding:10px;gap:5px}.iv .iv-filter{padding:10px}.iv-filter>.iv-search{flex-basis:100%}.iv .iv-review{font-size:12px;margin:0;padding:6px}.iv .iv-tabs{flex-basis:100%}.iv .iv-pager{justify-content:center}}
 
-.iv button:not(.iv-btn):not([aria-pressed=true]):not(.iv-categories button):not(.iv-review){background:transparent;border:0}
+.iv button:not(.iv-btn):not([aria-pressed=true]):not(.iv-categories button):not(.iv-review):where(:not(.wa *)){background:transparent;border:0}
 .iv .iv-tabs button,.iv .iv-review{border:0}
 .iv .iv-categories img{mask-image:radial-gradient(ellipse closest-side,#000 83%,transparent 140%)}
 .iv .iv-head .iv-btn{padding-inline:10px}
@@ -123,7 +123,7 @@ body:has(.iv-modal[open]){overflow:hidden}
 .iv .iv-group button{text-transform:uppercase}
 .iv .iv-grid td{padding-block:6px}
 @media(min-width:1451px) and (max-width:1625px){.iv .iv-head>div .iv-btn{font-size:13px;padding-inline:8px}.iv .iv-head>span{font-size:13px}}
-.iv button:not(.iv-btn):not([aria-pressed=true]):not(.iv-categories button):not(.iv-review):hover{background-color:#f4efdf}
+.iv button:not(.iv-btn):not([aria-pressed=true]):not(.iv-categories button):not(.iv-review):where(:not(.wa *)):hover{background-color:#f4efdf}
 .iv .iv-error{position:sticky;top:0;z-index:4;background:#fff0dd;color:#942a14;border:1px solid #d89668;border-radius:9px;padding:9px}
 .iv .iv-steps{display:flex;gap:16px;justify-content:center;align-items:center;font-weight:700;color:#173d17}
 .iv .iv-results{display:flex;gap:8px;overflow:auto;max-height:150px;flex-wrap:wrap}

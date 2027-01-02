@@ -5,19 +5,20 @@ import React,{useEffect,useState} from 'react';
 import {Settings2,Copy,Check,RefreshCw,KeyRound,Link2,ShieldCheck,Send,AlertTriangle,Info,PlugZap,Store,IndianRupee,PauseCircle,
  ListChecks,XCircle,CheckCircle2,Clock,BellRing,Webhook,Smartphone,Eye,EyeOff} from 'lucide-react';
 import {type Props} from './pages';
-import {Btn,Head,Hero,Tabs,Empty} from './kit';
+import {Btn,Hero,Tabs,Empty} from './kit';
 import {wa,copyText,stamp,type Item} from './wa-api';
 import './finance.css';
 import './team-page.css';
 import './franchises.css';
 import './whatsapp.css';
 
+const Inbox=React.lazy(()=>import('./wa-inbox').then(m=>({default:m.WaInbox})));
 const Usage=React.lazy(()=>import('./wa-usage').then(m=>({default:m.WaUsage})));
 
-export const whatsappPaths=['whatsapp/usage','whatsapp/logs','whatsapp/settings','settings/whatsapp'];
+export const whatsappPaths=['whatsapp/inbox','whatsapp/usage','whatsapp/logs','whatsapp/settings','settings/whatsapp'];
 export function WhatsApp(p:Props){
  const path=p.item.path;
- const View:React.ComponentType<Props>=path==='whatsapp/usage'?Usage:path==='whatsapp/logs'?Logs:Settings;
+ const View:React.ComponentType<Props>=path==='whatsapp/inbox'?Inbox:path==='whatsapp/usage'?Usage:path==='whatsapp/logs'?Logs:Settings;
  return <div className="iv pu cu fin tm fr wa"><React.Suspense fallback={<p role="status">Loading WhatsApp…</p>}><View {...p}/></React.Suspense></div>;
 }
 
@@ -150,8 +151,7 @@ function Logs({w}:Props){
  const retry=async(id:string)=>{try{await wa('messages/'+id+'/retry',{method:'POST'});reload()}catch(e){alert((e as Error).message)}};
  const icon=(l:string)=>l==='error'?<XCircle/>:l==='warn'?<AlertTriangle/>:<Info/>;
  return <>
-  <Head title="Failed & logs"><Btn icon={RefreshCw} onClick={reload}>Refresh</Btn></Head>
-  <Tabs choices={LEVELS} current={tab} change={setTab}/>
+  <div className="wa-bar"><Tabs choices={LEVELS} current={tab} change={setTab}/><Btn icon={RefreshCw} onClick={reload}>Refresh</Btn></div>
   {error&&<div className="iv-error" role="alert"><AlertTriangle/>{error}</div>}
   {!d?<p role="status">Loading…</p>:!d.events.length?<Empty icon={CheckCircle2} title={tab==='Problems'?'No problems':'Nothing yet'} text={tab==='Problems'?'Failed messages, refused updates and Meta warnings show here, and a red count appears on the WhatsApp menu.':'Everything that happens with WhatsApp: connection checks, Meta\'s updates, templates and failures.'}/>
   :<ol className="wa-log">{d.events.map((e:Item)=><li key={e.id} className={e.level+(e.seen?'':' fresh')}>{icon(e.level)}<div><b>{e.title}</b>{e.detail&&<span>{e.detail}</span>}
