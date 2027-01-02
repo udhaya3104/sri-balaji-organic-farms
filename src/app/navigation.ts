@@ -88,11 +88,15 @@ export const navigation: Group[] = [
     {path:'finance/receivables', title:'Receivables', page:'payments'},
     {path:'finance/payables', title:'Payables', page:'payments'},
   ]},
+  // One Head Office number for every outlet (src/app/whatsapp.tsx, backend/whatsapp.ts).
   {title:'WhatsApp', icon:MessageCircle, items:[
     {path:'whatsapp/inbox', title:'WhatsApp Inbox', page:'whatsapp', create:'message'},
+    planned('whatsapp/templates','Message Templates','whatsapp'),
     {path:'whatsapp/campaigns', title:'Campaigns', page:'campaigns', create:'campaign'},
     {path:'whatsapp/automations', title:'Automations', page:'automations'},
-    planned('whatsapp/templates','Message Templates','whatsapp'),
+    {path:'whatsapp/usage', title:'Usage & Billing', page:'settings'},
+    {path:'whatsapp/logs', title:'Failed & Logs', page:'settings'},
+    {path:'whatsapp/settings', title:'WhatsApp Settings', page:'settings', only:'hq'},
   ]},
   {title:'Reports & Analytics', icon:BarChart3, items:[
     {path:'reports/sales', title:'Sales Reports', page:'reports', tab:'Areas'},
@@ -133,7 +137,7 @@ export const navigation: Group[] = [
     {path:'settings/company', title:'Company Profile', page:'settings', create:'settings'},
     {path:'settings/branches', title:'Branch Management', page:'settings', create:'warehouse'},
     {path:'settings/business', title:'Business Configuration', page:'settings', create:'settings'},
-    {path:'settings/whatsapp', title:'WhatsApp Integration', page:'settings'},
+    {path:'settings/whatsapp', title:'WhatsApp Integration', page:'settings', only:'hq'},
     planned('settings/printing','Billing & Printing','settings'),
     planned('settings/notifications','Notifications','settings'),
     {path:'settings/audit', title:'Security & Audit Logs', page:'staff'},

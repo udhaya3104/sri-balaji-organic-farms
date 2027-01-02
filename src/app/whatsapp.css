@@ -1,0 +1,100 @@
+/* WhatsApp section (src/app/whatsapp.tsx and wa-*.tsx). Builds on kit.css, finance.css and franchises.css. */
+.wa .wa-steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(560px,100%),1fr));gap:18px;align-items:start}
+.wa .wa-steps>.fr-wide{grid-column:1/-1}
+.wa .wa-step{display:grid;gap:14px}
+.wa .wa-step h2{display:flex;align-items:center;gap:10px;margin:0}
+.wa .wa-num{display:inline-grid;place-items:center;width:32px;height:32px;border-radius:50%;background:#1f6b3a;color:#fff;font-size:16px;font-weight:800;flex:none}
+.wa .wa-step p{margin:0}
+.wa code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:13.5px;background:#f1ece3;border-radius:6px;padding:1px 6px;color:#3a2f25}
+
+.wa .wa-copy{display:grid;gap:6px}
+.wa .wa-copy-label{font-weight:700;font-size:14px;color:#3b2f24}
+.wa .wa-copy-line{display:flex;gap:8px;align-items:stretch;flex-wrap:wrap}
+.wa .wa-copy-line input{flex:1 1 320px;min-width:0;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:15px;font-weight:600;background:#f8f5ef;border:1px solid #d9cfc2;border-radius:10px;padding:11px 13px;color:#1f1a15}
+.wa .wa-copy-line .iv-btn{min-width:118px;justify-content:center}
+.wa .wa-done{background:#1f6b3a!important;border-color:#1f6b3a!important;color:#fff!important}
+.wa .wa-copy small{color:#6f6254}
+
+.wa .wa-status-line{display:flex;flex-wrap:wrap;gap:10px}
+.wa .wa-state{display:inline-flex;align-items:center;gap:7px;border-radius:999px;padding:6px 13px;font-weight:700;font-size:14px}
+.wa .wa-state.ok{background:#e2f1dc;color:#17501f}
+.wa .wa-state.wait{background:#fff1d9;color:#7a4b0c}
+.wa .wa-after{background:#f8f5ef;border:1px solid #e6ddd0;border-radius:12px;padding:12px 16px;font-size:14px}
+.wa .wa-after ul{margin:8px 0 0;padding:0;list-style:none;display:grid;gap:6px}
+.wa .wa-after li{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}
+.wa .wa-after li span{color:#6a5d50}
+
+.wa .wa-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:14px 18px}
+.wa .wa-field{display:grid;gap:6px;font-weight:700;font-size:14px;color:#3b2f24}
+.wa .wa-field em{font-style:normal;font-weight:500;color:#7a6c5d}
+.wa .wa-field input{font-size:15px}
+.wa .wa-field small{font-weight:500;color:#6f6254;line-height:1.45}
+.wa .wa-inline{min-width:240px}
+.wa .wa-secret{display:flex;gap:6px}
+.wa .wa-secret input{flex:1;min-width:0;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+.wa .wa-secret button{border:1px solid #d9cfc2;background:#fffdf9;border-radius:10px;padding:0 11px;cursor:pointer;color:#4b4036}
+.wa .wa-saved{display:flex;flex-wrap:wrap;align-items:center;gap:6px;background:#eef6ea;border:1px solid #cfe3c6;border-radius:10px;padding:10px 12px;font-weight:500;color:#24472a}
+.wa .wa-saved svg{color:#1f6b3a}
+.wa .wa-saved em{font-style:normal;color:#5f7a62;font-size:13px}
+.wa .wa-saved .fin-link{margin-left:auto}
+.wa .wa-actions{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px}
+.wa .wa-bad{color:#a12a12;font-weight:600;display:inline-flex;gap:6px;align-items:flex-start}
+.wa .wa-good{color:#17501f;font-weight:600;display:inline-flex;gap:6px;align-items:flex-start}
+
+.wa .wa-check{border-radius:12px;padding:12px 16px;display:grid;gap:10px;border:1px solid #e3dbd0;background:#fcfaf6}
+.wa .wa-check.ok{border-color:#cfe3c6;background:#f4faf1}
+.wa .wa-check.bad{border-color:#f0c9bd;background:#fdf4f1}
+.wa .wa-check ul{list-style:none;margin:0;padding:0;display:grid;gap:7px}
+.wa .wa-check li{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.wa .wa-check li.ok svg{color:#1f6b3a}
+.wa .wa-check li.bad svg{color:#b3321a}
+.wa .wa-check li span{color:#5f5448}
+.wa .wa-check dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin:0}
+.wa .wa-check dl div{background:#fff;border:1px solid #e6ddd0;border-radius:10px;padding:8px 12px}
+.wa .wa-check dt{font-size:12px;color:#7a6c5d;font-weight:600}
+.wa .wa-check dd{margin:2px 0 0;font-weight:800;color:#2a2119}
+
+.wa .wa-outlets{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
+.wa .wa-outlets>div{display:grid;gap:3px;border:1px solid #e6ddd0;border-radius:12px;padding:11px 14px;background:#fffdf9}
+.wa .wa-outlets>div.off{opacity:.6}
+.wa .wa-outlets b{font-size:15px}
+.wa .wa-outlets span{font-size:13px;color:#5f5448;font-weight:600}
+.wa .wa-outlets small{font-size:12.5px;color:#7a6c5d}
+.wa .wa-rates{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px}
+.wa .wa-money{display:flex;align-items:center;gap:6px}
+.wa .wa-money i{font-style:normal;font-weight:700;color:#6a5d50}
+.wa .wa-money input{flex:1;min-width:0}
+.wa .wa-foot{margin-top:16px;display:flex;gap:6px;align-items:center}
+
+/* Failed & logs */
+.wa .wa-log{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:8px}
+.wa .wa-log li{display:flex;align-items:flex-start;gap:12px;background:#fffdf9;border:1px solid #e6ddd0;border-radius:12px;padding:12px 16px}
+.wa .wa-log li>svg{flex:none;width:22px;height:22px;margin-top:1px}
+.wa .wa-log li.error>svg{color:#b3321a}
+.wa .wa-log li.warn>svg{color:#a86a0d}
+.wa .wa-log li.info>svg{color:#2f6b8a}
+.wa .wa-log li.fresh{border-color:#e9a693;background:#fff5f1;box-shadow:inset 4px 0 0 #c9401f}
+.wa .wa-log li>div{display:grid;gap:3px;margin-right:auto;min-width:0}
+.wa .wa-log b{font-size:15px;color:#221b14}
+.wa .wa-log span{color:#4d4238;overflow-wrap:anywhere}
+.wa .wa-log small{color:#857868;font-size:12.5px}
+
+/* Usage & Billing */
+.wa .wa-table-box{overflow-x:auto}
+.wa .wa-table{width:100%;border-collapse:collapse;font-size:14.5px}
+.wa .wa-table th{text-align:right;font-size:12.5px;color:#6f6254;font-weight:700;padding:9px 10px;border-bottom:2px solid #e3dbd0;white-space:nowrap}
+.wa .wa-table td{text-align:right;padding:10px;border-bottom:1px solid #eee7dc;white-space:nowrap}
+.wa .wa-table th:first-child,.wa .wa-table td:first-child{text-align:left}
+.wa .wa-table tfoot td{font-weight:800;border-top:2px solid #d9cfc2;border-bottom:0;background:#f8f5ef}
+.wa .wa-click{cursor:pointer}
+.wa .wa-click:hover td{background:#faf6ef}
+.wa .wa-sub td{background:#fbf8f3;text-align:left}
+.wa .wa-cats,.wa .wa-days{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}
+.wa .wa-cats>div,.wa .wa-days>div{display:grid;gap:2px;border:1px solid #e6ddd0;border-radius:10px;padding:9px 12px;background:#fff}
+.wa .wa-cats span,.wa .wa-days span{font-size:13px;color:#5f5448}
+.wa .wa-cats strong,.wa .wa-days strong{font-size:16px;color:#17501f}
+
+@media(max-width:800px){
+ .wa .wa-copy-line .iv-btn{flex:1}
+ .wa .wa-saved .fin-link{margin-left:0}
+}

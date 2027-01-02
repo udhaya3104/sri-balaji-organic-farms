@@ -19,11 +19,15 @@ const ProfitLossPage=React.lazy(()=>import('./pnl-report').then(m=>({default:m.P
 const TeamWorkspace=React.lazy(()=>import('./team').then(m=>({default:m.Team})));
 const DashboardPage=React.lazy(()=>import('./dashboard').then(m=>({default:m.Dashboard})));
 const FranchiseWorkspace=React.lazy(()=>import('./franchises').then(m=>({default:m.Franchises})));
+const WhatsAppWorkspace=React.lazy(()=>import('./whatsapp').then(m=>({default:m.WhatsApp})));
 const HeadOfficeStockPage=React.lazy(()=>import('./hq-stock').then(m=>({default:m.HeadOfficeStock})));
 export type Props={item:Destination;params:URLSearchParams;w:Workspace;page:string;form:(f:FormRequest)=>void;command:Command;navigate:(page:string,query?:string)=>void;inspect:(type:string,r:RecordData)=>void;filterStatus?:string;from:string;to:string};
 const byId=(rows:RecordData[],id:string)=>rows.find(r=>r.id===id);
+// Served by the WhatsApp workspace (src/app/whatsapp.tsx); kept here so the workspace loads only when opened.
+const WHATSAPP_PATHS=['whatsapp/usage','whatsapp/logs','whatsapp/settings','settings/whatsapp'];
 export function WorkspacePage(p:Props) {
  const {item,page,w,navigate}=p;
+ if(WHATSAPP_PATHS.includes(item.path))return <React.Suspense fallback={<p role="status">Loading WhatsApp…</p>}><WhatsAppWorkspace {...p}/></React.Suspense>;
  if(item.path==='inventory/head-office')return <React.Suspense fallback={<p role="status">Loading stock requests…</p>}><HeadOfficeStockPage {...p}/></React.Suspense>;
  if(franchisePaths.includes(item.path))return <React.Suspense fallback={<p role="status">Loading franchises…</p>}><FranchiseWorkspace {...p}/></React.Suspense>;
  if(page==='inventory'||['reports/inventory','reports/wastage','masters/rules','purchases/returns'].includes(item.path))return <React.Suspense fallback={<p role="status">Loading inventory…</p>}><StockWorkspace {...p}/></React.Suspense>;

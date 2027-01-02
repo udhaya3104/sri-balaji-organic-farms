@@ -15,6 +15,8 @@ import {initialize,importRecords,readProducts} from './import-client.ts';
 import {receiptPage} from './receipt.ts';
 import {purgeTrash} from './catalogue.ts';
 import {Tenants,HQ,franchiseConfig,hqFranchiseData,franchiseData,hqCatalogue,activity,waiting} from './franchise.ts';
+import {webhookRoutes,pump} from './whatsapp.ts';
+import {whatsappRoutes} from './whatsapp-routes.ts';
 type Options={demo?:boolean;origins?:string[];ipHeader?:string;apiOnly?:boolean;files?:Bucket|null;backup?:()=>Promise<BackupResult>;restoreToken?:string;tenants?:Tenants};
 const printScript=readFileSync(new URL('../public/print.js',import.meta.url),'utf8');
 // Head Office and every franchise sign in on the same page. A franchise's session token starts with the
@@ -40,6 +42,8 @@ export function createApp(store:Store,{demo=true,origins=[],ipHeader='',apiOnly=
  });
  app.get('/health',(req,res)=>{try{store.db.prepare('SELECT 1 AS ok').get();res.json({ok:true})}catch{res.status(503).json({ok:false})}});
  app.get('/print.js',(req,res)=>res.type('text/javascript').set('Cache-Control','public, max-age=3600').send(printScript));
+ // Meta's WhatsApp webhook: public, checked by Meta's signature, and before the per-IP limit (Meta sends in bursts).
+ webhookRoutes(app,store,tenants,files);
  app.use((req,res,next)=>{const key=clientIp(req);const now=Date.now();let bucket=limits.get(key);if(!bucket||bucket.until<now){bucket={count:0,until:now+60000};limits.set(key,bucket)}if(++bucket.count>400)return res.status(429).json({error:'Too many requests. Please wait a minute.'});if(limits.size>1000)for(const [k,v] of limits)if(v.until<now)limits.delete(k);next()});
  app.use(express.json({limit:'512kb'}));
  // First data load and disaster recovery: only with RESTORE_TOKEN set, and only into a database
@@ -160,6 +164,7 @@ export function createApp(store:Store,{demo=true,origins=[],ipHeader='',apiOnly=
   requireThat(sess.tenant===HQ&&ctx.homeUser.role==='Owner'&&!ctx.homeUser.tenantOff?.includes('franchises'),'Access denied',403);
   res.json({items:waiting(tenants)})}catch(e){next(e)}});
  inventoryFiles(app,files);
+ whatsappRoutes(app,store,tenants,files);
  // Owner-only view of the nightly backup → R2 → restore check, and a way to run it now. Head Office only:
  // the backup covers every franchise too.
  const backupOwner=(req:any)=>requireThat(req.ctx.tenant===HQ&&!req.ctx.viewing&&req.actor.role==='Owner','Owner only',403);
@@ -219,7 +224,8 @@ if(process.env.NODE_ENV!=='test'){
   try{const r=await runBackup(store,{bucket:bucketFromEnv('R2_BACKUP_BUCKET'),url:process.env.DATABASE_URL,franchises:()=>tenants.list().map(f=>[f.id,tenants.store(f.id)] as [string,Store])});console.log(JSON.stringify({event:'backup',...r}));return r}
   finally{backingUp=false}
  }
- const app=createApp(store,{demo,origins,ipHeader:(process.env.CLIENT_IP_HEADER||'').toLowerCase(),apiOnly,files:bucketFromEnv('R2_BUCKET'),backup,restoreToken:process.env.RESTORE_TOKEN||'',tenants});
+ const files=bucketFromEnv('R2_BUCKET');
+ const app=createApp(store,{demo,origins,ipHeader:(process.env.CLIENT_IP_HEADER||'').toLowerCase(),apiOnly,files,backup,restoreToken:process.env.RESTORE_TOKEN||'',tenants});
  if(apiOnly)app.use((req,res)=>res.status(404).json({error:'Not found'}));
  else if(process.env.NODE_ENV==='production'){app.use((req,res,next)=>{res.set('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data:; frame-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'");next()});app.use(express.static('dist'));app.use((req,res)=>res.sendFile(path.resolve('dist/index.html')))}else app.use((await createServer({server:{middlewareMode:true,fs:{deny:['.env','.env.*','**/*.{crt,pem,sqlite,sqlite-*,db}','**/.git/**','**/data/**']}},appType:'spa'})).middlewares);
  const port=Number(process.env.PORT||3000);const server=app.listen(port,process.env.HOST||'127.0.0.1',()=>console.log(JSON.stringify({event:'server_ready',url:`http://localhost:${port}`,demo})));
@@ -230,5 +236,7 @@ if(process.env.NODE_ENV!=='test'){
   for(const [id,s] of [[HQ,store] as [string,Store],...tenants.list().map(f=>[f.id,tenants.store(f.id)] as [string,Store])])
    try{upkeep(s)}catch(e){console.error(JSON.stringify({event:'scheduler_failed',branch:id,message:(e as Error).message}))}
  },60000);timer.unref();
- for(const sig of ['SIGINT','SIGTERM'])process.on(sig,()=>{clearInterval(timer);server.close(()=>{tenants.close();store.close();process.exit(0)})});
+ // WhatsApp's sending line: messages waiting (new, or to try again after a hiccup) go out every few seconds.
+ const sender=setInterval(()=>{pump(store,files).catch(e=>console.error(JSON.stringify({event:'whatsapp_pump_failed',message:(e as Error).message})))},5000);sender.unref();
+ for(const sig of ['SIGINT','SIGTERM'])process.on(sig,()=>{clearInterval(timer);clearInterval(sender);server.close(()=>{tenants.close();store.close();process.exit(0)})});
 }

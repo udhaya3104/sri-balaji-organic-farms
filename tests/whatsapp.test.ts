@@ -1,0 +1,164 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID,createHmac} from 'node:crypto';
+import {Store} from '../backend/db.ts';
+import {initialize} from '../backend/import-client.ts';
+import {setPassword} from '../backend/auth.ts';
+import {Tenants} from '../backend/franchise.ts';
+import {useNetwork,seal,unseal,waNumber,pump,windowOpen} from '../backend/whatsapp.ts';
+import {sniff} from '../backend/whatsapp-routes.ts';
+process.env.NODE_ENV='test';
+const {createApp}=await import('../backend/server.ts');
+
+// Made-up credentials: the same shapes as Meta's, nothing real.
+const SECRET='0123456789abcdef0123456789abcdef',TOKEN='EAA'+'x'.repeat(60)+'Q9zK',WABA='999888777',PHONE_ID='111222333444';
+// Meta, played by the test: every call the server makes is recorded here.
+const calls:{url:string;method:string;body:any}[]=[];
+useNetwork(async(input:any,init:any={})=>{
+ const url=String(input),method=init.method||'GET',body=typeof init.body==='string'?JSON.parse(init.body):null;calls.push({url,method,body});
+ const json=(d:any,status=200)=>new Response(JSON.stringify(d),{status,headers:{'Content-Type':'application/json'}});
+ if(url.endsWith(`${PHONE_ID}/messages`)){
+  if(body.to==='919000000099')return json({error:{code:131026,message:'Message undeliverable'}},400);
+  return json({messaging_product:'whatsapp',contacts:[{wa_id:body.to}],messages:[{id:'wamid.out'+calls.length}]});
+ }
+ if(url.includes(`${WABA}/phone_numbers`))return json({data:[{id:PHONE_ID,display_phone_number:'+91 93600 00000'}]});
+ if(url.includes(`${WABA}/subscribed_apps`))return json({success:true});
+ if(url.includes(`${WABA}/message_templates`))return json({data:[{id:'555',name:'bill_ready',language:'en',status:'APPROVED',category:'UTILITY',components:[{type:'BODY',text:'Hi {{1}}'}]}]});
+ if(url.includes(`/${PHONE_ID}?fields=`))return json({display_phone_number:'+91 93600 00000',verified_name:'Sai Balaji Organic Farms',quality_rating:'GREEN'});
+ if(url.includes(`/${WABA}?fields=`))return json({name:'Sai Balaji'});
+ return json({error:{code:100,message:'unexpected '+url}},400);
+});
+
+async function server(){
+ const store=new Store(':memory:');initialize(store);
+ store.update('users','owner',{phone:'9876543210',email:'owner@farm.in'});setPassword(store,'owner','Farm@Test99');
+ const tenants=new Tenants(store);
+ const http=createApp(store,{demo:false,ipHeader:'cf-connecting-ip',tenants}).listen(0,'127.0.0.1');
+ await new Promise<void>(r=>http.once('listening',()=>r()));
+ const base=`http://127.0.0.1:${(http.address() as any).port}`;let ip=0;
+ const call=async(path:string,{method='GET',body,cookie='',csrf='',headers={}}:{method?:string;body?:any;cookie?:string;csrf?:string;headers?:Record<string,string>}={})=>{
+  const r=await fetch(base+path,{method,headers:{'Content-Type':'application/json','CF-Connecting-IP':`198.51.100.${++ip%250}`,...(cookie?{Cookie:cookie}:{}),...(csrf?{'X-CSRF-Token':csrf,'Idempotency-Key':randomUUID()}:{}),...headers},...(body!==undefined?{body:typeof body==='string'?body:JSON.stringify(body)}:{})});
+  const set=r.headers.get('set-cookie'),raw=await r.text();let json:any={};try{json=JSON.parse(raw)}catch{/* text */}
+  return {status:r.status,json,text:raw,cookie:set?set.split(';')[0]:''};
+ };
+ const signIn=async(login:string,password='Farm@Test99')=>{const r=await call('/api/login',{method:'POST',body:{login,password,force:true}});return {cookie:r.cookie,csrf:r.json.csrf as string}};
+ // Meta's webhook call, signed like Meta signs it.
+ const hook=(payload:any,secret=SECRET)=>{const raw=JSON.stringify(payload);return call('/api/whatsapp/webhook',{method:'POST',body:raw,headers:{'X-Hub-Signature-256':'sha256='+createHmac('sha256',secret).update(raw).digest('hex')}})};
+ const close=()=>new Promise<void>(r=>{http.close(()=>r());tenants.close();store.close()});
+ return {store,tenants,call,signIn,hook,close};
+}
+const change=(field:string,value:any)=>({object:'whatsapp_business_account',entry:[{id:WABA,changes:[{field,value}]}]});
+const incoming=(from:string,id:string,text:string,name='')=>change('messages',{messaging_product:'whatsapp',metadata:{phone_number_id:PHONE_ID},contacts:[{wa_id:from,profile:{name}}],messages:[{from,id,timestamp:String(Math.floor(Date.now()/1000)),type:'text',text:{body:text}}]});
+const status=(id:string,st:string,recipient:string,pricing?:any,errors?:any)=>change('messages',{messaging_product:'whatsapp',metadata:{phone_number_id:PHONE_ID},statuses:[{id,status:st,timestamp:String(Math.floor(Date.now()/1000)),recipient_id:recipient,...(pricing?{pricing}:{}),...(errors?{errors}:{})}]});
+
+test('Secrets are sealed, numbers get the country code, files are known by their bytes',()=>{
+ const sealed=seal(TOKEN);assert.notEqual(sealed,TOKEN);assert.ok(!sealed.includes(TOKEN));assert.equal(unseal(sealed),TOKEN);
+ assert.equal(waNumber('98765 43210'),'919876543210');assert.equal(waNumber('+91 98765 43210'),'919876543210');assert.equal(waNumber('098765 43210'),'919876543210');
+ assert.throws(()=>waNumber('123'),/country code/);
+ assert.equal(sniff(Buffer.from('%PDF-1.7 ...'),'bill.pdf')?.type,'document');
+ assert.equal(sniff(Buffer.from([0xff,0xd8,0xff,0xe0,0,0]),'x.jpg')?.mime,'image/jpeg');
+ assert.equal(sniff(Buffer.from('OggS\0\x02'),'voice.ogg')?.type,'audio');
+ assert.equal(sniff(Buffer.from('MZ\x90\0'),'virus.exe'),null,'anything else is refused');
+});
+
+test('WhatsApp: webhook check, secrets kept back, chats go to the right outlet, replies, ticks and usage',async()=>{
+ const s=await server();
+ try{
+  const hq=await s.signIn('9876543210');
+  let cfg=await s.call('/api/whatsapp/config',{cookie:hq.cookie});
+  assert.equal(cfg.status,200,cfg.json.error);
+  assert.match(cfg.json.webhookUrl,/^http:\/\/127\.0\.0\.1:\d+\/api\/whatsapp\/webhook$/);
+  const verify=cfg.json.verifyToken;assert.match(verify,/^sbof-/);
+
+  // Meta's "Verify and save": only the right verify token gets the challenge back.
+  assert.equal((await s.call('/api/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=wrong&hub.challenge=42')).status,403);
+  const ok=await s.call(`/api/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=${verify}&hub.challenge=1158201444`);
+  assert.equal(ok.status,200);assert.equal(ok.text,'1158201444');
+  // Until the App Secret is saved, updates are turned away so Meta sends them again later.
+  assert.equal((await s.hook(incoming('919000000001','wamid.early','hi'))).status,503);
+
+  const saved=await s.call('/api/whatsapp/config',{method:'POST',cookie:hq.cookie,csrf:hq.csrf,body:{wabaId:WABA,phoneNumberId:PHONE_ID,accessToken:TOKEN,appSecret:SECRET}});
+  assert.equal(saved.status,200,saved.json.error);
+  assert.ok(!saved.text.includes(TOKEN)&&!saved.text.includes(SECRET),'the browser never gets the token or the App Secret back');
+  assert.equal(saved.json.token.hint,'Q9zK');assert.equal(saved.json.ready,true);
+  assert.ok(!JSON.stringify(s.store.get('wa_config','main')).includes(TOKEN),'stored encrypted');
+  assert.equal((await s.call('/api/whatsapp/config',{method:'POST',cookie:hq.cookie,csrf:hq.csrf,body:{appSecret:'short'}})).status,400);
+  assert.ok(!s.store.recent('audits',5).some(a=>JSON.stringify(a).includes(TOKEN)),'nor does the activity log');
+
+  const check=await s.call('/api/whatsapp/config/check',{method:'POST',cookie:hq.cookie,csrf:hq.csrf});
+  assert.equal(check.status,200,check.json.error);assert.equal(check.json.result.ok,true,JSON.stringify(check.json.result));
+  assert.ok(calls.some(c=>c.url.endsWith(`${WABA}/subscribed_apps`)&&c.method==='POST'),'the app is subscribed to the account');
+  assert.equal(s.store.get('wa_templates','555').status,'APPROVED');
+
+  // A franchise with a customer of its own.
+  const made=await s.call('/api/commands',{method:'POST',cookie:hq.cookie,csrf:hq.csrf,body:{action:'franchise',payload:{name:'Porur',person:'Kumar',phone:'9123456780',area:'Porur',password:'Farm@Test99'}}});
+  assert.equal(made.status,200,made.json.error);const porur=made.json.result.id;
+  const fo=await s.signIn('merchant.porur');
+  const cu=await s.call('/api/commands',{method:'POST',cookie:fo.cookie,csrf:fo.csrf,body:{action:'customer',payload:{name:'Lakshmi Stores',phone:'9000000001',area:'Porur',category:'Shop'}}});
+  assert.equal(cu.status,200,cu.json.error);
+
+  assert.equal((await s.hook(incoming('919000000001','wamid.in1','Need 2 trays','Lakshmi'),'f'.repeat(32))).status,401,'a wrong signature is refused');
+  assert.equal((await s.hook(incoming('919000000001','wamid.in1','Need 2 trays','Lakshmi'))).status,200);
+  assert.equal((await s.hook(incoming('919000000001','wamid.in1','Need 2 trays','Lakshmi'))).status,200,'Meta sending it again is fine');
+  assert.equal((await s.hook(incoming('919000000002','wamid.in2','Price?','New person'))).status,200);
+
+  const all=(await s.call('/api/whatsapp/chats',{cookie:hq.cookie})).json.chats;
+  assert.equal(all.length,2,'Head Office\'s owner sees every outlet');
+  const lak=all.find((c:any)=>c.id==='919000000001'),stranger=all.find((c:any)=>c.id==='919000000002');
+  assert.equal(lak.outlet,porur,'the chat goes to the outlet that knows the customer');assert.equal(lak.name,'Lakshmi Stores');assert.equal(lak.unread,1,'one message, counted once');
+  assert.equal(stranger.outlet,'main');assert.equal(stranger.newEnquiry,true);
+  const mine=(await s.call('/api/whatsapp/chats',{cookie:fo.cookie})).json.chats;
+  assert.deepEqual(mine.map((c:any)=>c.id),['919000000001'],'a franchise sees only its own chats');
+  assert.equal((await s.call('/api/whatsapp/chats/919000000002',{cookie:fo.cookie})).status,404);
+  assert.equal((await s.call('/api/whatsapp/summary',{cookie:fo.cookie})).json.unread,1);
+  assert.equal((await s.call('/api/whatsapp/config',{cookie:fo.cookie})).status,403,'settings are Head Office\'s owner only');
+
+  // The franchise answers, quoting the customer's message; it goes out from the one number.
+  const reply=await s.call('/api/whatsapp/chats/919000000001/send',{method:'POST',cookie:fo.cookie,csrf:fo.csrf,body:{body:'Yes, sending today',replyTo:'wamid.in1'}});
+  assert.equal(reply.status,200,reply.json.error);
+  await pump(s.store);
+  const out=calls.filter(c=>c.url.endsWith(`${PHONE_ID}/messages`)).at(-1)!;
+  assert.equal(out.body.to,'919000000001');assert.equal(out.body.context.message_id,'wamid.in1');assert.equal(out.body.text.body,'Yes, sending today');
+  const sentMsg=s.store.get('wa_messages',reply.json.message.id);assert.equal(sentMsg.status,'accepted');assert.ok(sentMsg.wamid);
+  assert.equal(s.store.get('wa_contacts','919000000001').unread,0,'answering reads the chat');
+
+  // Ticks from Meta, and what it charges.
+  await s.hook(status(sentMsg.wamid,'sent','919000000001',{billable:false,pricing_model:'PMP',category:'service'}));
+  await s.hook(status(sentMsg.wamid,'read','919000000001'));
+  await s.hook(status(sentMsg.wamid,'delivered','919000000001'));
+  const ticked=s.store.get('wa_messages',sentMsg.id);assert.equal(ticked.status,'read','a late "delivered" does not undo "read"');
+  const test1=await s.call('/api/whatsapp/config/test',{method:'POST',cookie:hq.cookie,csrf:hq.csrf,body:{to:'9000000003'}});
+  assert.equal(test1.status,200,test1.json.error);assert.equal(test1.json.message.status,'accepted');
+  assert.equal(calls.filter(c=>c.url.endsWith(`${PHONE_ID}/messages`)).at(-1)!.body.template.name,'hello_world');
+  await s.hook(status(test1.json.message.wamid,'delivered','919000000003',{billable:true,pricing_model:'PMP',category:'utility'}));
+  const usage=(await s.call('/api/whatsapp/usage',{cookie:hq.cookie})).json.rows;
+  const porurRows=usage.filter((u:any)=>u.outlet===porur),hqRows=usage.filter((u:any)=>u.outlet==='main');
+  assert.equal(porurRows.find((u:any)=>u.category==='received').received,1);
+  const service=porurRows.find((u:any)=>u.category==='service');assert.equal(service.sent,1);assert.equal(service.read,1);assert.equal(service.free,1);
+  const utility=hqRows.find((u:any)=>u.category==='utility');assert.equal(utility.billable,1);assert.equal(utility.cost,1150,'₹0.115 a utility message');
+
+  // After 24 hours only a template may go; STOP switches the number off.
+  s.store.update('wa_contacts','919000000002',{lastInboundAt:new Date(Date.now()-2*86400000).toISOString()});
+  assert.equal(windowOpen(s.store.get('wa_contacts','919000000002')),false);
+  assert.equal((await s.call('/api/whatsapp/chats/919000000002/send',{method:'POST',cookie:hq.cookie,csrf:hq.csrf,body:{body:'Hello?'}})).status,409);
+  await s.hook(incoming('919000000001','wamid.in3','STOP'));
+  assert.equal(s.store.get('wa_contacts','919000000001').optedOut,true);
+  assert.match((await s.call('/api/whatsapp/chats/919000000001/send',{method:'POST',cookie:fo.cookie,csrf:fo.csrf,body:{body:'Offer!'}})).json.error,/STOP/);
+
+  // A failure is logged, and Head Office's owner gets a red count until it is opened.
+  const early=(await s.call('/api/whatsapp/events?level=error',{cookie:hq.cookie})).json.events.map((e:any)=>e.title);
+  assert.ok(early.some((t:string)=>/App Secret is not saved/.test(t))&&early.some((t:string)=>/signature did not match/.test(t)),'the missing secret and the bad signature were logged');
+  await s.call('/api/whatsapp/events/seen',{method:'POST',cookie:hq.cookie,csrf:hq.csrf,body:{}});
+  await s.hook(status(test1.json.message.wamid,'failed','919000000003',null,[{code:131026,title:'Message undeliverable'}]));
+  let sum=(await s.call('/api/whatsapp/summary',{cookie:hq.cookie})).json;assert.equal(sum.alerts,1);assert.equal(sum.connected,true);
+  const events=(await s.call('/api/whatsapp/events?level=error',{cookie:hq.cookie})).json.events;
+  assert.match(events[0].detail,/could not deliver/i);
+  await s.call('/api/whatsapp/events/seen',{method:'POST',cookie:hq.cookie,csrf:hq.csrf,body:{}});
+  sum=(await s.call('/api/whatsapp/summary',{cookie:hq.cookie})).json;assert.equal(sum.alerts,0);
+
+  // Looking inside Porur from Head Office shows its chats, read only.
+  await s.call('/api/franchises/view',{method:'POST',cookie:hq.cookie,csrf:hq.csrf,body:{id:porur}});
+  assert.deepEqual((await s.call('/api/whatsapp/chats',{cookie:hq.cookie})).json.chats.map((c:any)=>c.id),['919000000001']);
+  assert.equal((await s.call('/api/whatsapp/chats/919000000001/send',{method:'POST',cookie:hq.cookie,csrf:hq.csrf,body:{body:'x'}})).status,403);
+ }finally{await s.close()}
+});

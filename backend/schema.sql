@@ -62,3 +62,16 @@ INSERT OR IGNORE INTO migrations VALUES(3,datetime('now'));
 CREATE TABLE IF NOT EXISTS backup_runs(id TEXT PRIMARY KEY, data TEXT NOT NULL CHECK(json_valid(data)));
 -- Sign-in passwords (scrypt hashes) live apart from user records, which reach the browser and the activity log.
 CREATE TABLE IF NOT EXISTS credentials(id TEXT PRIMARY KEY REFERENCES users(id), hash TEXT NOT NULL, updated_at TEXT NOT NULL);
+-- WhatsApp (Head Office only): one shared number for every outlet (backend/whatsapp.ts). Chats, messages, templates,
+-- bulk sends, daily usage per outlet and the failure log. Photos, voice notes and documents are in wa_media.
+CREATE TABLE IF NOT EXISTS wa_config(id TEXT PRIMARY KEY, data TEXT NOT NULL CHECK(json_valid(data)));
+CREATE TABLE IF NOT EXISTS wa_contacts(id TEXT PRIMARY KEY, data TEXT NOT NULL CHECK(json_valid(data)));
+CREATE TABLE IF NOT EXISTS wa_messages(id TEXT PRIMARY KEY, wa_id TEXT NOT NULL, wamid TEXT, queue TEXT, data TEXT NOT NULL CHECK(json_valid(data)));
+CREATE INDEX IF NOT EXISTS wa_messages_chat ON wa_messages(wa_id);
+CREATE UNIQUE INDEX IF NOT EXISTS wa_messages_wamid ON wa_messages(wamid) WHERE wamid IS NOT NULL;
+CREATE INDEX IF NOT EXISTS wa_messages_queue ON wa_messages(queue) WHERE queue IS NOT NULL;
+CREATE TABLE IF NOT EXISTS wa_templates(id TEXT PRIMARY KEY, data TEXT NOT NULL CHECK(json_valid(data)));
+CREATE TABLE IF NOT EXISTS wa_bulk(id TEXT PRIMARY KEY, data TEXT NOT NULL CHECK(json_valid(data)));
+CREATE TABLE IF NOT EXISTS wa_usage(id TEXT PRIMARY KEY, data TEXT NOT NULL CHECK(json_valid(data)));
+CREATE TABLE IF NOT EXISTS wa_events(id TEXT PRIMARY KEY, data TEXT NOT NULL CHECK(json_valid(data)));
+CREATE TABLE IF NOT EXISTS wa_media(id TEXT PRIMARY KEY, mime TEXT NOT NULL, name TEXT NOT NULL, size INTEGER NOT NULL, bytes BLOB NOT NULL, location TEXT, created TEXT NOT NULL);

@@ -49,6 +49,19 @@ CREATE TABLE IF NOT EXISTS stock_requests(id TEXT PRIMARY KEY, data JSON NOT NUL
 CREATE TABLE IF NOT EXISTS backup_runs(id TEXT PRIMARY KEY, data JSON NOT NULL, seq BIGSERIAL);
 CREATE TABLE IF NOT EXISTS stock_files(id TEXT PRIMARY KEY, name TEXT NOT NULL, mime TEXT NOT NULL, owner TEXT NOT NULL, bytes BYTEA NOT NULL, location TEXT);
 
+-- WhatsApp (Head Office only): one shared number for every outlet (backend/whatsapp.ts).
+CREATE TABLE IF NOT EXISTS wa_config(id TEXT PRIMARY KEY, data JSON NOT NULL, seq BIGSERIAL);
+CREATE TABLE IF NOT EXISTS wa_contacts(id TEXT PRIMARY KEY, data JSON NOT NULL, seq BIGSERIAL);
+CREATE TABLE IF NOT EXISTS wa_messages(id TEXT PRIMARY KEY, wa_id TEXT NOT NULL, wamid TEXT, queue TEXT, data JSON NOT NULL, seq BIGSERIAL);
+CREATE INDEX IF NOT EXISTS wa_messages_chat ON wa_messages(wa_id);
+CREATE UNIQUE INDEX IF NOT EXISTS wa_messages_wamid ON wa_messages(wamid) WHERE wamid IS NOT NULL;
+CREATE INDEX IF NOT EXISTS wa_messages_queue ON wa_messages(queue) WHERE queue IS NOT NULL;
+CREATE TABLE IF NOT EXISTS wa_templates(id TEXT PRIMARY KEY, data JSON NOT NULL, seq BIGSERIAL);
+CREATE TABLE IF NOT EXISTS wa_bulk(id TEXT PRIMARY KEY, data JSON NOT NULL, seq BIGSERIAL);
+CREATE TABLE IF NOT EXISTS wa_usage(id TEXT PRIMARY KEY, data JSON NOT NULL, seq BIGSERIAL);
+CREATE TABLE IF NOT EXISTS wa_events(id TEXT PRIMARY KEY, data JSON NOT NULL, seq BIGSERIAL);
+CREATE TABLE IF NOT EXISTS wa_media(id TEXT PRIMARY KEY, mime TEXT NOT NULL, name TEXT NOT NULL, size INTEGER NOT NULL, bytes BYTEA NOT NULL, location TEXT, created TEXT NOT NULL);
+
 CREATE INDEX IF NOT EXISTS orders_customer ON orders(customer_id);
 CREATE INDEX IF NOT EXISTS items_order ON order_items(order_id);
 CREATE INDEX IF NOT EXISTS stock_product ON movements(product_id,warehouse_id);
